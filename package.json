@@ -1,0 +1,31 @@
+{
+  "name": "mu-code",
+  "version": "0.1.0-beta.1",
+  "description": "micro coding agent for local llms",
+  "bin": {
+    "mu": "./mu"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "Apache-2.0",
+  "author": "hrhrprasath <hrhrprasath@gmail.com>",
+  "homepage": "https://github.com/hrhrprasath/mu#readme",
+  "bugs": {
+    "url": "https://github.com/hrhrprasath/mu/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hrhrprasath/mu.git"
+  },
+  "files": [
+    "mu"
+  ],
+  "keywords": [
+    "llm",
+    "cli",
+    "agent",
+    "coding",
+    "local-ai"
+  ]
+}

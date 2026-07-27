@@ -1,0 +1,150 @@
+# μ-code — micro coding agent for local llms
+
+> **⚠ Beta** — μ is in early beta. The tool interface is stable but may change before 1.0.
+
+## Why μ-code?
+
+Right now, API tokens feel unlimited. They won't be forever. As AI development tools scale, free tiers will shrink, rate limits will hit harder, and companies will put strict token budgets on developers. Spending a top-tier model's context budget to fix a typo or rename a function in a single file isn't just slow—it's wasteful.
+
+μ was built with a simple split in mind:
+
+* **Top-tier models** should act as architects. Use their massive context windows and reasoning to plan, break down feature requests, and map out file changes.
+* **μ** handles the grunt work. It takes those small, single-file, atomic steps and executes them locally using fast open-weight local models.
+
+We're building and battle-testing μ today while frontier API costs aren't biting us yet, so that when token budgets become the norm, your local workflow is already dialed in. No API fees, no rate limits, and zero context bloat for small edits.
+
+## Install
+
+```bash
+curl -L https://raw.githubusercontent.com/hrhrprasath/mu/main/mu -o /usr/local/bin/mu && chmod +x /usr/local/bin/mu
+```
+
+Requires Node.js >= 18. Make sure `/usr/local/bin` is in your `PATH` (it is by default on macOS and most Linux distributions).
+
+## Quick start
+
+Create `~/.mu-code/config.json`:
+
+```json
+{
+  "model": "llama3.2:3b",
+  "ai_base_url": "http://localhost:11434/v1"
+}
+```
+
+Then run:
+
+```bash
+mu -f src/main.go
+```
+
+A short goal is asked at startup — it's pinned into every request so the model never drifts.
+
+## Usage
+
+```bash
+mu [options] [--file <path>]...
+```
+
+| Flag | Description |
+|---|---|
+| `-f, --file <path>` | Preload a file into context (repeatable) |
+| `-g, --goal <text>` | Set session goal directly (skip interactive prompt) |
+| `-p, --prompt <text>` | Run a single prompt non-interactively and exit |
+| `--think` | Enable reasoning mode (for Qwen3, deepseek-r1, etc.) |
+| `-v, --version` | Show version |
+| `-h, --help` | Show help |
+
+## How it works
+
+μ gives the model four tools:
+
+| Tool | Purpose |
+|---|---|
+| `bash_exec` | Run shell commands (mainly `rg -n` to locate lines) |
+| `read_file` | Read a file, optionally by line range |
+| `edit_file` | Replace lines by line number |
+| `write_file` | Write or append a whole file |
+
+**The loop:**
+
+1. Model gets your request + session goal
+2. Model calls tools in sequence — search with `rg`, read specific lines, edit by line number
+3. Every edit/write/bash call shows a diff and requires your approval
+4. History is aggressively trimmed to fit small context windows
+
+**Key design choices:**
+
+- **One file at a time** — no project-wide crawling, no LSP, no symbol index
+- **Line-number editing** — the model never needs to reproduce whitespace from memory. `rg` finds the line, `read_file` shows it, `edit_file` replaces it by number
+- **Safety by default** — every mutation shows a diff and requires approval; `auto_approve: true` skips the y/N gate but still always shows the diff
+- **Zero dependencies** — only Node.js core modules (`fs`, `path`, `readline`, `child_process`)
+- **Built for small models** — aggressive context trimming, small tool outputs, one atomic action per turn
+
+## Configuration
+
+μ reads config from `~/.mu-code/config.json`. All fields are optional.
+
+```json
+{
+  "model": "llama3.2:3b",
+  "ai_base_url": "http://localhost:11434/v1",
+  "num_ctx": 8192,
+  "auto_approve": false,
+  "think": false,
+  "tool_output_char_limit": 3000,
+  "max_tool_iters": 12,
+  "max_dangerous_per_turn": 6,
+  "repeated_error_limit": 3,
+  "max_reads_per_turn": 5,
+  "context_token_budget": 6000,
+  "history_keep_turns": 4,
+  "file_token_limit": 4000,
+  "max_goal_chars": 300
+}
+```
+
+| Key | Default | Description |
+|---|---|---|
+| `model` | *(required)* | Model name (e.g. `llama3.2:3b`) |
+| `ai_base_url` | `http://localhost:11434/v1` | OpenAI-compatible API endpoint |
+| `num_ctx` | `null` | Context window size |
+| `auto_approve` | `false` | Skip y/N confirmation gate |
+| `think` | `false` | Enable reasoning mode |
+| `tool_output_char_limit` | `3000` | Per-tool output cap (chars) |
+| `max_tool_iters` | `12` | Max tool calls per turn |
+| `max_dangerous_per_turn` | `6` | Max edit/write/bash confirmations per turn |
+| `repeated_error_limit` | `3` | Bail out after this many tool errors in a row |
+| `max_reads_per_turn` | `5` | Max read_file calls per turn |
+| `context_token_budget` | `6000` | Estimated tokens sent per request |
+| `history_keep_turns` | `4` | User turns retained in context |
+| `file_token_limit` | `4000` | Per-file preload token budget |
+| `max_goal_chars` | `300` | Max session goal length |
+
+Environment variables override the config file when set. The same keys work in
+UPPER_CASE (e.g. `MODEL`, `AI_BASE_URL`, `NUM_CTX`, `AUTO_APPROVE`).
+
+> **Security:** If your `ai_base_url` includes an API key, restrict the config file with `chmod 600 ~/.mu-code/config.json`.
+
+## Commands
+
+| Command | Description |
+|---|---|
+| `/goal` | Show current session goal |
+| `/goal <text>` | Update session goal |
+| `/debug` | Show estimated prompt token breakdown |
+| `/exit` or `/quit` | Exit |
+| `` ``` `` ... `` ``` `` | Multi-line input (paste code blocks) |
+
+## Design principles
+
+- **Small steps, small reads, small edits** — one file, one concern, one tool call at a time
+- **Search with `rg` only** — no LSP, no symbol lookup, no "find references"
+- **Read only what you need** — tight line ranges after `rg` pinpoints the location
+- **Skeleton first** — for new files, write a minimal skeleton, then fill in with focused edits
+- **Trust the tool result** — never assume, never retry the same failing call blindly
+- **Never start applications** — no servers, watchers, or long-running processes
+
+## License
+
+Apache 2.0
