@@ -1309,6 +1309,12 @@ function printResumeCommand(goal) {
 
 
 async function main() {
+  const nodeMajor = parseInt(process.version.slice(1).split('.')[0], 10);
+  if (nodeMajor < 18) {
+    console.error(`\x1b[31mμ-code requires Node.js >= 18 (found ${process.version})\x1b[0m`);
+    process.exit(1);
+  }
+
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) { printHelp(); process.exit(0); }
   if (opts.version) { console.log(`μ-code v${VERSION}`); process.exit(0); }
@@ -1471,6 +1477,12 @@ async function main() {
   }
 
   rl.on('close', () => process.exit(0));
+
+  process.on('SIGINT', () => {
+    rl.close();
+    printResumeCommand(session.goal);
+    process.exit(0);
+  });
 }
 
 main();

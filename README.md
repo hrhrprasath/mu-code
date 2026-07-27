@@ -1,5 +1,7 @@
 # μ-code — micro coding agent for local llms
 
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+
 > **⚠ Beta** — μ is in early beta. The tool interface is stable but may change before 1.0.
 
 ## Why μ-code?
@@ -20,6 +22,12 @@ curl -L https://raw.githubusercontent.com/hrhrprasath/mu/main/mu -o /usr/local/b
 ```
 
 Requires Node.js >= 18. Make sure `/usr/local/bin` is in your `PATH` (it is by default on macOS and most Linux distributions).
+
+## Prerequisites
+
+- **Node.js >= 18**
+- **ripgrep** (`rg`) — recommended. Used by the model for file search. Install with `brew install ripgrep`, `apt install ripgrep`, or see [official docs](https://github.com/BurntSushi/ripgrep#installation).
+- An **OpenAI-compatible API** running locally (Ollama, llama.cpp, mlx, vLLM).
 
 ## Quick start
 
@@ -144,6 +152,15 @@ UPPER_CASE (e.g. `MODEL`, `AI_BASE_URL`, `NUM_CTX`, `AUTO_APPROVE`).
 - **Skeleton first** — for new files, write a minimal skeleton, then fill in with focused edits
 - **Trust the tool result** — never assume, never retry the same failing call blindly
 - **Never start applications** — no servers, watchers, or long-running processes
+
+## Limitations
+
+- **Single-file operations** — no project-wide crawling, refactoring, or multi-file orchestration. One file, one concern, one step at a time.
+- **No LSP / symbol index** — search is `rg`-only, scoped to specific files or narrow directories.
+- **Small context windows** — designed for local models with 4k–8k context. Not a Cursor / Copilot replacement.
+- **Line-range editing** — the model edits by line number, not by semantic understanding. It never reproduces full files from memory.
+- **Linux / macOS only** — no Windows support currently.
+- **`auto_approve: true` gives the model unrestricted file and shell access** — the model can read, write, or delete any file your user owns. Use only in sandboxed or trusted environments.
 
 ## License
 
