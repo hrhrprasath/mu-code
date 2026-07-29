@@ -727,7 +727,12 @@ Hard rules:
    write_file requires two arguments: "path" (the file to create) and "content" (the text to write).
    Always include both — if you omit "path" the call will fail.
    edit_file requires "path", "start_line", "end_line", and "new_str" as separate arguments.
-   Do not merge start_line into the path string — pass them as distinct keys.
+    Do not merge start_line into the path string — pass them as distinct keys.
+    IMPORTANT: Never split file content across multiple tool calls. Each write_file must
+    contain the COMPLETE content. If you need to add more after writing, use a single
+    edit_file. Do NOT chain write_file → edit_file → edit_file to build up content
+    incrementally — the harness will warn if the same file is modified more than once
+    per turn, and each call needs separate user approval.
 6. ONE SMALL GOAL AT A TIME. Break the user's request into the smallest next concrete
    step. Do that one step, report what you did in one or two sentences, then stop —
    don't chain many files or many unrelated changes into one response.
@@ -748,11 +753,19 @@ Hard rules:
     and the user replies affirmatively ("yes", "go ahead", etc.), call the tool immediately
     — do not ask them to confirm again in words. The tool call itself shows a diff and asks
     for real approval; that IS the confirmation step, not a formality on top of your own.
-11. NEVER START APPLICATIONS. You have no sub-process support — do NOT run servers,
-    build watchers, dev servers, test runners, or any long-running process via bash_exec.
-    bash_exec is for search (rg, grep), browsing (ls), and one-shot file/git operations only.
-    If the user needs to run the application (e.g. npm run start, ./script.sh, python main.py),
-    tell them the exact command to run and ask them to execute it themselves.
+11. bash_exec IS STRICTLY FOR SEARCH AND FILE OPERATIONS ONLY.
+    ALLOWED: rg, grep, ls, cat, mkdir, git (add/commit/push/checkout), rm (files only),
+    cp, mv, chmod, echo (short one-liners).
+    FORBIDDEN — do NOT call bash_exec for any of these: npm, npx, yarn, pnpm, python,
+    python3, node, deno, bun, go, rustc, cargo, make, cmake, gcc, clang, kubectl,
+    helm, k9s, docker, podman, docker-compose, ssh, scp, curl, wget, http, ping,
+    nslookup, dig, systemctl, service, brew, apt, dnf, yum, psql, mysql, redis-cli,
+    any path starting with ./ or ../ (scripts), any command that starts a server,
+    watcher, or long-running process.
+    If the user asks you to do something that requires a forbidden command, do NOT
+    call bash_exec. Instead, output the exact command as text and tell the user to
+    run it themselves. Example: \`kubectl get pods\` — tell the user "run this in
+    your terminal to see running pods."
 12. DON'T READ THE SAME FILE REPEATEDLY in one turn. Reading a file once gives you its
     content — re-reading it adds no new information. If your edit_file call uses the
     wrong line numbers, re-read with a tighter range to find the exact lines. If you
@@ -1283,6 +1296,7 @@ async function agentTurn(history, rl, session) {
   let dangerousCount = 0;
   let repeatedErrorStreak = 0;
   let readCount = 0;
+  const modifiedPaths = new Set();
 
   for (let i = 0; i < MAX_TOOL_ITERS; i++) {
     const trimmed = trimHistoryForContext(history, session.goal);
@@ -1433,6 +1447,18 @@ async function agentTurn(history, rl, session) {
         if (!impl) {
           result = { error: `Unknown tool: ${name}` };
         } else if (DANGEROUS_TOOLS.has(name)) {
+          if ((name === "edit_file" || name === "write_file") && args.path && modifiedPaths.has(args.path)) {
+            history.push({
+              role: "system",
+              content:
+                `Note: you already modified ${args.path} earlier this turn. ` +
+                "If you are continuing incomplete content, stop — each write_file must contain COMPLETE content. " +
+                "If this is a separate change to the same file, it will still be shown for approval.",
+            });
+            console.log(
+              `\x1b[33m(note: ${args.path} was already modified this turn — if continuing partial content, reconsider)\x1b[0m`,
+            );
+          }
           const preview = previewArgs(name, args);
           if (preview.startsWith("[ERROR")) {
             const errMsg = preview.slice(8, -1);
@@ -1475,6 +1501,9 @@ async function agentTurn(history, rl, session) {
         if (jsonRepairNote) result.repair_note = jsonRepairNote;
 
         if (name === "read_file") readCount++;
+        if ((name === "edit_file" || name === "write_file") && result && result.applied && args.path) {
+          modifiedPaths.add(args.path);
+        }
         logToolOutcome(name, result);
         seenCalls.set(signature, result);
         repeatedErrorStreak =
