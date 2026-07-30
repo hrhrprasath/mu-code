@@ -3,32 +3,26 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta property="og:title" content="μ-code — micro coding agent">
-  <meta property="og:description" content="Single-file Node.js CLI tool for atomic LLM-driven edits">
+  <meta property="og:title" content="μ-code — micro coding agent for local LLMs">
+  <meta property="og:description" content="Single-file Node.js CLI for atomic LLM-driven edits. Architect + worker pattern with Agent Skills.">
   <meta name="twitter:card" content="summary">
-   <title>μ-code — micro coding agent for local LLMs</title>
+  <title>μ-code — micro coding agent for local LLMs</title>
   <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-
+    * { margin: 0; padding: 0; box-sizing: border-box; }
     :root {
-      --bg-color: #000000;
-      --text-color: #e5e5e5;
-      --accent-color: #00ff88;
-      --card-bg: #141414;
-      --muted-text: #888888;
+      --bg: #000000;
+      --text: #e5e5e5;
+      --green: #00ff88;
+      --card: #111;
+      --muted: #888;
+      --border: #222;
     }
-
     body {
       font-family: 'Courier New', monospace;
-      background: var(--bg-color);
-      color: var(--text-color);
+      background: var(--bg);
+      color: var(--text);
       line-height: 1.6;
     }
-
     body::after {
       content: '';
       position: fixed;
@@ -37,498 +31,263 @@
       background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,255,136,0.03) 2px, rgba(0,255,136,0.03) 4px);
       z-index: 9999;
     }
+    .container { max-width: 960px; margin: 0 auto; padding: 0 1.5rem; }
 
-    .container {
-      max-width: 1200px;
+    .hero { text-align: center; padding: 5rem 0 3rem; }
+    .hero h1 { font-size: clamp(2.5rem, 5vw, 4rem); color: var(--green); margin-bottom: 0.5rem; }
+    .hero .sub { font-size: clamp(0.95rem, 1.5vw, 1.15rem); color: var(--muted); }
+    .hero .links { margin-top: 0.75rem; font-size: 0.85rem; color: #555; }
+    .hero .links a { color: var(--green); text-decoration: none; }
+    .hero .links a:hover { text-decoration: underline; }
+
+    section { padding: 2.5rem 0; }
+    h2 { color: var(--green); text-align: center; font-size: 1.3rem; margin-bottom: 1.5rem; }
+    .desc { text-align: center; color: var(--muted); margin-bottom: 1.5rem; font-size: 0.9rem; }
+
+    .grid { display: grid; gap: 1rem; }
+    .g4 { grid-template-columns: repeat(4, 1fr); }
+    .g3 { grid-template-columns: repeat(3, 1fr); }
+    .g2 { grid-template-columns: repeat(2, 1fr); }
+    .card {
+      background: var(--card);
+      padding: 1.25rem;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--green);
+    }
+    .card h3 { color: var(--green); font-size: 0.9rem; margin-bottom: 0.4rem; }
+    .card p { color: var(--muted); font-size: 0.8rem; line-height: 1.5; }
+
+    .term {
+      background: #0a0a0a;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1.25rem;
+      max-width: 740px;
       margin: 0 auto;
-      padding: 0 2rem;
+      font-size: 0.85rem;
+      line-height: 1.5;
+      overflow-x: auto;
     }
+    .term pre { font-family: inherit; white-space: pre; }
+    .term .dots { display: flex; gap: 0.4rem; margin-bottom: 0.75rem; }
+    .term .dot { width: 10px; height: 10px; border-radius: 50%; background: #333; }
 
-    /* Hero Section */
-    .hero {
-      text-align: center;
-      padding: 6rem 0 4rem;
-    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); }
+    td:first-child { color: var(--green); white-space: nowrap; }
+    td:last-child { color: var(--muted); width: 100%; }
 
-    .hero h1 {
-      font-size: clamp(3rem, 5vw, 5rem);
-      color: var(--accent-color);
-      margin-bottom: 1rem;
-      letter-spacing: -0.02em;
-    }
+    code { color: var(--green); }
+    .green { color: var(--green); }
+    .muted { color: var(--muted); }
+    .dim { color: #555; }
 
-    .hero p {
-      font-size: clamp(1.25rem, 2vw, 1.5rem);
-      color: var(--muted-text);
-      max-width: 600px;
-      margin: 0 auto 2rem;
-      text-align: center;
-    }
+    hr { border: none; border-top: 1px solid var(--border); margin: 2.5rem 0; }
 
-    /* Features Section */
-    .features {
-      padding: 4rem 0;
-    }
+    footer { text-align: center; padding: 2rem 0; font-size: 0.85rem; color: #555; }
+    footer a { color: var(--green); text-decoration: none; }
 
-    .features-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 2rem;
-    }
-
-    .feature-card {
-      background: var(--card-bg);
-      padding: 2rem;
-      border: 1px solid #333;
-      border-left: 4px solid var(--accent-color);
-    }
-
-    .feature-card h3 {
-      color: var(--accent-color);
-      margin-bottom: 0.75rem;
-      font-size: 1.25rem;
-    }
-
-    .feature-card p {
-      color: var(--muted-text);
-      font-size: 0.95rem;
-    }
-
-    /* Install Section */
-    .install {
-      padding: 3rem 0;
-      text-align: center;
-    }
-
-    .terminal-window {
-      background: #0f0f0f;
-      border: 1px solid #333;
-      border-radius: 6px;
-      padding: 1.5rem;
-      max-width: 700px;
-      margin: 0 auto;
-    }
-
-    .terminal-header {
-      display: flex;
-      gap: 0.5rem;
-      margin-bottom: 1rem;
-    }
-
-    .terminal-dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: #666;
-    }
-
-    .terminal-content {
-      font-family: 'Courier New', monospace;
-      white-space: pre-wrap;
-      word-break: break-all;
-    }
-
-    /* Demo Section */
-    .demo {
-      padding: 4rem 0;
-    }
-
-    .demo-terminal {
-      background: #0f0f0f;
-      border: 1px solid #333;
-      border-radius: 6px;
-      padding: 2rem;
-      max-width: 800px;
-      margin: 0 auto;
-    }
-
-    .demo-terminal pre {
-      font-family: 'Courier New', monospace;
-      white-space: pre-wrap;
-      word-break: break-all;
-    }
-
-    /* Footer */
-    footer {
-      padding: 3rem 0;
-      text-align: center;
-      border-top: 1px solid #333;
-      margin-top: 4rem;
-    }
-
-    footer a {
-      color: var(--accent-color);
-      text-decoration: none;
-    }
-
-    footer a:hover {
-      text-decoration: underline;
-    }
-
-    /* Typing animation */
-    .typing-cursor {
+    .cursor {
       display: inline-block;
       width: 2px;
       height: 1em;
-      background-color: var(--accent-color);
+      background: var(--green);
       animation: blink 1s step-end infinite;
       vertical-align: middle;
     }
+    @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
 
-    @keyframes blink {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0; }
-    }
-
-    /* Responsive */
-    @media (max-width: 640px) {
-      .hero { padding: 4rem 0 3rem; }
-      .features { padding: 3rem 0; }
-      .demo-terminal { padding: 1.5rem; }
-    }
-
-    .fade-in {
-      opacity: 0;
-      transform: translateY(20px);
-      transition: opacity 0.6s ease, transform 0.6s ease;
-    }
-    .fade-in.visible {
-      opacity: 1;
-      transform: none;
-    }
+    @media (max-width: 700px) { .g4 { grid-template-columns: repeat(2, 1fr); } .g3 { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 480px) { .g4, .g3, .g2 { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
   <div class="container">
-    <!-- Hero Section -->
+
     <section class="hero">
       <h1>μ-code</h1>
-       <p>micro coding agent for local LLMs — takes atomic file-editing steps from an LLM and applies them with user approval</p>
-      <a href="#install" style="color: var(--accent-color); text-decoration: none; font-size: 1.1rem;">Get Started →</a>
+      <p class="sub">micro coding agent for local LLMs</p>
+      <p class="links">Single-file Node.js CLI &bull; Zero dependencies &bull; <a href="https://github.com/hrhrprasath/mu">GitHub →</a></p>
     </section>
 
-    <!-- Features Section -->
-    <section class="features">
-      <div class="features-grid">
-        <article class="feature-card">
+    <section>
+      <div class="term">
+        <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+        <pre id="demo"></pre>
+      </div>
+    </section>
+
+    <section>
+      <h2>Why μ-code?</h2>
+      <div class="grid g3">
+        <div class="card">
+          <h3>Architect + Worker</h3>
+          <p>Top-tier models plan and reason. μ executes atomic edits locally with fast open-weight models.</p>
+        </div>
+        <div class="card">
           <h3>Zero Dependencies</h3>
-          <p>Only Node.js core modules — no npm packages, no external binaries beyond ripgrep</p>
-        </article>
-        <article class="feature-card">
-          <h3>Line-Number Editing</h3>
-           <p>Edit by line number, not by memory. rg finds the line, read_file shows it, edit_file replaces it.</p>
-        </article>
-        <article class="feature-card">
-          <h3>Local-First</h3>
-            <p>Works with any OpenAI-compatible API running locally — Ollama, llama.cpp, mlx, vLLM. No API fees, no rate limits.</p>
-        </article>
-        <article class="feature-card">
-          <h3>Safety First</h3>
-              <p>Every mutation shows a diff and requires y/N approval. auto_approve: true skips the gate but still shows the diff.</p>
-        </article>
-      </div>
-    </section>
-
-    <!-- Install Section -->
-    <section class="install" id="install">
-      <div class="terminal-window">
-        <div class="terminal-header">
-          <span class="terminal-dot"></span>
-          <span class="terminal-dot"></span>
-          <span class="terminal-dot"></span>
+          <p>Only Node.js core — no npm, no binaries beyond ripgrep. Runs anywhere Node 18+ does.</p>
         </div>
-        <div class="terminal-content" id="install-command">
-          <!-- Command will be inserted via JS -->
-        </div>
-      </div>
-    </section>
-
-    <!-- Demo Section -->
-    <section class="demo">
-      <div class="demo-terminal">
-        <pre id="demo-output"></pre>
-      </div>
-    </section>
-
-    <!-- Why μ-code Section -->
-    <section class="features">
-      <h2 style="color: var(--accent-color); margin-bottom: 2rem; text-align: center; font-size: 1.75rem;">Why μ-code?</h2>
-      <div class="features-grid">
-        <article class="feature-card">
-          <h3>Architect + Worker Split</h3>
-          <p>Top-tier models act as architects — they plan, break down features, and map out file changes using their massive context windows. μ handles the grunt work, executing small atomic steps locally with fast open-weight models.</p>
-        </article>
-        <article class="feature-card">
+        <div class="card">
           <h3>Future-Proof</h3>
-          <p>API tokens feel unlimited today, but free tiers shrink and rate limits hit harder over time. μ is built for when token budgets become the norm — your local workflow is already dialed in.</p>
-        </article>
-        <article class="feature-card">
-          <h3>Zero API Fees</h3>
-          <p>Works entirely with local models via Ollama, llama.cpp, mlx, or vLLM. No API fees, no rate limits, and zero context bloat for small edits.</p>
-        </article>
-      </div>
-    </section>
-
-    <!-- Prerequisites Section -->
-    <section class="features">
-      <h2 style="color: var(--accent-color); margin-bottom: 2rem; text-align: center; font-size: 1.75rem;">Prerequisites</h2>
-      <div class="features-grid">
-        <article class="feature-card">
-          <h3>Node.js >= 18</h3>
-          <p>μ is a single-file Node.js CLI with zero dependencies — only core modules (fs, path, readline, child_process).</p>
-        </article>
-        <article class="feature-card">
-          <h3>ripgrep (rg)</h3>
-          <p>Used by the model for file search. Install with brew install ripgrep, apt install ripgrep, or from the official docs.</p>
-        </article>
-        <article class="feature-card">
-          <h3>Local LLM API</h3>
-          <p>An OpenAI-compatible API running locally — Ollama, llama.cpp, mlx, vLLM. Configured via ~/.mu-code/config.json.</p>
-        </article>
-      </div>
-    </section>
-
-    <!-- How it Works Section -->
-    <section class="features">
-      <h2 style="color: var(--accent-color); margin-bottom: 2rem; text-align: center; font-size: 1.75rem;">How It Works</h2>
-      <p style="text-align: center; color: var(--muted-text); margin-bottom: 2rem; max-width: 600px; margin-left: auto; margin-right: auto;">
-        The model gets four tools in a tight loop — search with rg, read specific lines, edit by line number, and write files. Every mutation shows a diff and requires your approval.
-      </p>
-      <div class="features-grid">
-        <article class="feature-card">
-          <h3>bash_exec</h3>
-          <p>Run shell commands — mainly rg -n to locate lines in files. 30s timeout, 10MB buffer.</p>
-        </article>
-        <article class="feature-card">
-          <h3>read_file</h3>
-          <p>Read a text file, optionally by 1-indexed line range. Supports binary detection.</p>
-        </article>
-        <article class="feature-card">
-          <h3>edit_file</h3>
-          <p>Replace lines start_line–end_line with new content. Shows LCS-based diff before approval.</p>
-        </article>
-        <article class="feature-card">
-          <h3>write_file</h3>
-          <p>Write or append content to a file. Creates directories automatically.</p>
-        </article>
-      </div>
-      <div class="demo-terminal" style="margin-top: 2rem;">
-        <pre style="color: var(--text-color); font-family: 'Courier New', monospace; white-space: pre-wrap;">
-The loop:
-  1. Model gets your request + session goal
-  2. Model calls tools in sequence
-  3. Every edit/write/bash shows a diff and requires approval
-  4. History is aggressively trimmed for small context windows
-
-Key design choices:
-  - One file at a time — no project-wide crawling
-  - Line-number editing — model never reproduces whitespace
-  - Safety by default — mutations always show diffs
-  - Zero dependencies — Node.js core only
-  - Built for small models — aggressive context trimming</pre>
-      </div>
-    </section>
-
-    <!-- In-Session Commands Section -->
-    <section class="features">
-      <h2 style="color: var(--accent-color); margin-bottom: 2rem; text-align: center; font-size: 1.75rem;">In-Session Commands</h2>
-      <div class="terminal-window">
-        <table style="width: 100%; color: var(--text-color); border-collapse: collapse;">
-          <tr><td style="padding: 0.75rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">/goal</code></td><td style="padding: 0.75rem; border-bottom: 1px solid #333;">Show current session goal</td></tr>
-          <tr><td style="padding: 0.75rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">/goal &lt;text&gt;</code></td><td style="padding: 0.75rem; border-bottom: 1px solid #333;">Update session goal</td></tr>
-          <tr><td style="padding: 0.75rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">/debug</code></td><td style="padding: 0.75rem; border-bottom: 1px solid #333;">Show estimated prompt token breakdown</td></tr>
-          <tr><td style="padding: 0.75rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">/exit</code> or <code style="color: var(--accent-color);">/quit</code></td><td style="padding: 0.75rem; border-bottom: 1px solid #333;">Exit</td></tr>
-          <tr><td style="padding: 0.75rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">\`\`\`</code></td><td style="padding: 0.75rem;">Multi-line input (paste code)</td></tr>
-        </table>
-      </div>
-    </section>
-
-    <!-- Limitations Section -->
-    <section class="features">
-      <h2 style="color: var(--accent-color); margin-bottom: 2rem; text-align: center; font-size: 1.75rem;">Limitations</h2>
-      <div class="features-grid">
-        <article class="feature-card">
-          <h3>Single-File Ops</h3>
-          <p>No project-wide crawling, refactoring, or multi-file orchestration. One file, one concern, one step at a time.</p>
-        </article>
-        <article class="feature-card">
-          <h3>No LSP / Symbol Index</h3>
-          <p>Search is rg-only, scoped to specific files or narrow directories. No "find references" or go-to-definition.</p>
-        </article>
-        <article class="feature-card">
-          <h3>Small Context Windows</h3>
-          <p>Designed for local models with 4k–8k context. Not a Cursor or Copilot replacement.</p>
-        </article>
-        <article class="feature-card">
-          <h3>Linux / macOS Only</h3>
-          <p>No Windows support currently.</p>
-        </article>
-      </div>
-    </section>
-
-    <!-- Quick Start Section -->
-    <section class="install" id="quickstart">
-      <h2 style="color: var(--accent-color); margin-bottom: 2rem; text-align: center; font-size: 1.75rem;">Quick Start</h2>
-      <p style="text-align: center; color: var(--muted-text); margin-bottom: 1.5rem; max-width: 600px; margin-left: auto; margin-right: auto;">
-        Create <code style="color: var(--accent-color);">~/.mu-code/config.json</code>:
-      </p>
-      <div class="terminal-window" style="margin-bottom: 2rem;">
-        <div class="terminal-header">
-          <span class="terminal-dot"></span>
-          <span class="terminal-dot"></span>
-          <span class="terminal-dot"></span>
+          <p>Built for when token budgets tighten. Your local workflow is ready — no API fees, no rate limits.</p>
         </div>
-        <div class="terminal-content"><span style="color: var(--muted-text);">{</span>
-  <span style="color: var(--accent-color);">"model"</span>: <span style="color: #e5e5e5;">"llama3.2:3b"</span>,
-  <span style="color: var(--accent-color);">"ai_base_url"</span>: <span style="color: #e5e5e5;">"http://localhost:11434/v1"</span>
-<span style="color: var(--muted-text);">}</span></div>
       </div>
-      <p style="text-align: center; color: var(--muted-text); max-width: 600px; margin: 0 auto;">
-        Then run <code style="color: var(--accent-color);">mu -f src/main.go</code>. A short goal is asked at startup — it's pinned into every request so the model never drifts.
-      </p>
     </section>
 
-    <!-- Usage Section -->
-    <section class="features">
-      <h2 style="color: var(--accent-color); margin-bottom: 2rem; text-align: center; font-size: 1.75rem;">Usage</h2>
-      <div class="terminal-window" style="max-width: 800px;">
-        <table style="width: 100%; color: var(--text-color); border-collapse: collapse;">
-          <tr><td style="padding: 0.75rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">-f, --file &lt;path&gt;</code></td><td style="padding: 0.75rem; border-bottom: 1px solid #333;">Preload a file into context (repeatable)</td></tr>
-          <tr><td style="padding: 0.75rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">-g, --goal &lt;text&gt;</code></td><td style="padding: 0.75rem; border-bottom: 1px solid #333;">Set session goal directly (skip interactive prompt)</td></tr>
-          <tr><td style="padding: 0.75rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">-p, --prompt &lt;text&gt;</code></td><td style="padding: 0.75rem; border-bottom: 1px solid #333;">Run a single prompt non-interactively and exit</td></tr>
-          <tr><td style="padding: 0.75rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">--think</code></td><td style="padding: 0.75rem; border-bottom: 1px solid #333;">Enable reasoning mode (for Qwen3, deepseek-r1, etc.)</td></tr>
-          <tr><td style="padding: 0.75rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">-v, --version</code></td><td style="padding: 0.75rem; border-bottom: 1px solid #333;">Show version</td></tr>
-          <tr><td style="padding: 0.75rem;"><code style="color: var(--accent-color);">-h, --help</code></td><td style="padding: 0.75rem;">Show help</td></tr>
+    <hr>
+
+    <section>
+      <h2>How It Works</h2>
+      <p class="desc">mu gives the model four tools. Every mutation shows a diff and requires approval.</p>
+      <div class="grid g4">
+        <div class="card">
+          <h3>bash_exec</h3>
+          <p>Shell commands — mainly <code>rg -n</code> to locate lines. 30s timeout, 10MB buffer.</p>
+        </div>
+        <div class="card">
+          <h3>read_file</h3>
+          <p>Read text files by line range. Binary detection built in.</p>
+        </div>
+        <div class="card">
+          <h3>edit_file</h3>
+          <p>Replace lines by number. LCS diff before approval. Never reproduces full files.</p>
+        </div>
+        <div class="card">
+          <h3>write_file</h3>
+          <p>Write or append content. Creates directories automatically.</p>
+        </div>
+      </div>
+    </section>
+
+    <hr>
+
+    <section>
+      <h2>Agent Skills — Delegate to mu</h2>
+      <p class="desc">Standard <a href="https://agentskills.io" style="color:var(--green);">Agent Skills</a> for the architect + worker pattern. Your host AI reasons; mu executes.</p>
+      <div class="term" style="margin-bottom: 1rem;">
+        <table>
+          <tr><td>mu-code-delegate</td><td>Delegate atomic edits. Host reasons, mu executes.</td></tr>
+          <tr><td>mu-code-config</td><td>One-time setup of ~/.mu-code/config.json.</td></tr>
+        </table>
+      </div>
+      <div class="term">
+        <pre>Install to any tool supporting <span class="green">.agents/skills/</span>:
+
+  opencode · Claude Code · Pi · Codex CLI
+  VS Code/Copilot · Cursor · Windsurf
+
+  <span class="dim">git clone https://github.com/hrhrprasath/mu.git
+  cd mu
+  ./install.sh</span>
+
+Workflow:
+  1. Host AI reasons — searches, plans, finds line numbers
+  2. Host delegates — runs <span class="green">mu -g "goal" -p "instructions"</span>
+  3. mu executes — reads, edits, shows diffs
+  4. Host verifies — checks result, moves to next step</pre>
+      </div>
+    </section>
+
+    <hr>
+
+    <section>
+      <h2>Install</h2>
+      <div class="term">
+        <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+        <pre>curl -L https://raw.githubusercontent.com/hrhrprasath/mu/main/mu \
+  -o /usr/local/bin/mu && chmod +x /usr/local/bin/mu</pre>
+      </div>
+    </section>
+
+    <section>
+      <h2>Quick Start</h2>
+      <p class="desc">Create <code>~/.mu-code/config.json</code>:</p>
+      <div class="term" style="margin-bottom: 1rem;">
+        <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+        <pre>{
+  <span class="green">"model"</span>: <span class="muted">"llama3.2:3b"</span>,
+  <span class="green">"ai_base_url"</span>: <span class="muted">"http://localhost:11434/v1"</span>,
+  <span class="green">"num_ctx"</span>: <span class="muted">8192</span>,
+  <span class="green">"auto_approve"</span>: <span class="muted">false</span>,
+  <span class="green">"think"</span>: <span class="muted">false</span>
+}</pre>
+      </div>
+      <p class="desc">Then run <code>mu -f src/main.go</code>.</p>
+    </section>
+
+    <hr>
+
+    <section>
+      <h2>In-Session Commands</h2>
+      <div class="term" style="max-width: 520px;">
+        <table>
+          <tr><td>/goal</td><td>Show current session goal</td></tr>
+          <tr><td>/goal &lt;text&gt;</td><td>Update session goal</td></tr>
+          <tr><td>/debug</td><td>Show estimated prompt token breakdown</td></tr>
+          <tr><td>/exit / /quit</td><td>Exit</td></tr>
+          <tr><td>```</td><td>Multi-line input</td></tr>
         </table>
       </div>
     </section>
 
-    <!-- Configuration Section -->
-    <section class="features">
-      <h2 style="color: var(--accent-color); margin-bottom: 2rem; text-align: center; font-size: 1.75rem;">Configuration</h2>
-      <p style="text-align: center; color: var(--muted-text); margin-bottom: 1.5rem; max-width: 600px; margin-left: auto; margin-right: auto;">
-        All fields in <code style="color: var(--accent-color);">~/.mu-code/config.json</code> are optional.
-      </p>
-      <div class="terminal-window">
-        <table style="width: 100%; color: var(--text-color); border-collapse: collapse; font-size: 0.85rem;">
-          <tr><td style="padding: 0.5rem; border-bottom: 1px solid #444; font-weight: bold;">Key</td><td style="padding: 0.5rem; border-bottom: 1px solid #444; font-weight: bold;">Default</td><td style="padding: 0.5rem; border-bottom: 1px solid #444; font-weight: bold;">Description</td></tr>
-          <tr><td style="padding: 0.5rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">model</code></td><td style="padding: 0.5rem; border-bottom: 1px solid #333;"><em style="color: var(--muted-text);">required</em></td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">Model name (e.g. llama3.2:3b)</td></tr>
-          <tr><td style="padding: 0.5rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">ai_base_url</code></td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">http://localhost:11434/v1</td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">OpenAI-compatible API endpoint</td></tr>
-          <tr><td style="padding: 0.5rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">num_ctx</code></td><td style="padding: 0.5rem; border-bottom: 1px solid #333;"><em style="color: var(--muted-text);">null</em></td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">Context window size</td></tr>
-          <tr><td style="padding: 0.5rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">auto_approve</code></td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">false</td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">Skip y/N confirmation gate</td></tr>
-          <tr><td style="padding: 0.5rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">think</code></td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">false</td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">Enable reasoning mode</td></tr>
-          <tr><td style="padding: 0.5rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">tool_output_char_limit</code></td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">3000</td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">Per-tool output cap (chars)</td></tr>
-          <tr><td style="padding: 0.5rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">max_tool_iters</code></td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">12</td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">Max tool calls per turn</td></tr>
-          <tr><td style="padding: 0.5rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">max_dangerous_per_turn</code></td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">6</td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">Max edit/write/bash per turn</td></tr>
-          <tr><td style="padding: 0.5rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">repeated_error_limit</code></td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">3</td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">Bail after this many tool errors</td></tr>
-          <tr><td style="padding: 0.5rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">max_reads_per_turn</code></td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">5</td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">Max read_file calls per turn</td></tr>
-          <tr><td style="padding: 0.5rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">context_token_budget</code></td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">6000</td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">Estimated tokens sent per request</td></tr>
-          <tr><td style="padding: 0.5rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">history_keep_turns</code></td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">4</td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">User turns retained in context</td></tr>
-          <tr><td style="padding: 0.5rem; border-bottom: 1px solid #333;"><code style="color: var(--accent-color);">file_token_limit</code></td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">4000</td><td style="padding: 0.5rem; border-bottom: 1px solid #333;">Per-file preload token budget</td></tr>
-          <tr><td style="padding: 0.5rem;"><code style="color: var(--accent-color);">max_goal_chars</code></td><td style="padding: 0.5rem;">300</td><td style="padding: 0.5rem;">Max session goal length</td></tr>
-        </table>
-      </div>
-      <p style="text-align: center; color: var(--muted-text); margin-top: 1.5rem; max-width: 600px; margin-left: auto; margin-right: auto;">
-        Environment variables override the config file when set (e.g. <code style="color: var(--accent-color);">MODEL</code>, <code style="color: var(--accent-color);">AI_BASE_URL</code>, <code style="color: var(--accent-color);">AUTO_APPROVE</code>).
-      </p>
-      <p style="text-align: center; color: #cc6666; margin-top: 1rem; max-width: 600px; margin-left: auto; margin-right: auto; font-size: 0.9rem;">
-        Security: If your ai_base_url includes an API key, restrict the config file with <code style="color: var(--accent-color);">chmod 600 ~/.mu-code/config.json</code>.
-      </p>
-    </section>
+    <hr>
 
-    <!-- Design Principles Section -->
-    <section class="features">
-      <h2 style="color: var(--accent-color); margin-bottom: 2rem; text-align: center; font-size: 1.75rem;">Design Principles</h2>
-      <div class="features-grid">
-        <article class="feature-card">
-          <h3>Small Steps</h3>
-          <p>One file, one concern, one tool call at a time.</p>
-        </article>
-        <article class="feature-card">
-          <h3>Search with rg</h3>
-          <p>No LSP, no symbol lookup, no "find references". Only ripgrep.</p>
-        </article>
-        <article class="feature-card">
-          <h3>Read Only What You Need</h3>
-          <p>Tight line ranges after rg pinpoints the location.</p>
-        </article>
-        <article class="feature-card">
-          <h3>Skeleton First</h3>
-          <p>For new files, write a minimal skeleton, then fill in with focused edits.</p>
-        </article>
-        <article class="feature-card">
-          <h3>Trust the Tool Result</h3>
-          <p>Never assume, never retry the same failing call blindly.</p>
-        </article>
-        <article class="feature-card">
-          <h3>Never Start Applications</h3>
-          <p>No servers, watchers, or long-running processes.</p>
-        </article>
+    <section>
+      <h2>Design Principles</h2>
+      <div class="grid g3">
+        <div class="card"><h3>Small Steps</h3><p>One file, one concern, one tool call at a time.</p></div>
+        <div class="card"><h3>Search with rg</h3><p>No LSP or symbol index — just ripgrep.</p></div>
+        <div class="card"><h3>Read What You Need</h3><p>Tight line ranges after rg pinpoints the location.</p></div>
+        <div class="card"><h3>Skeleton First</h3><p>Write a skeleton, then fill in with edits.</p></div>
+        <div class="card"><h3>Trust the Result</h3><p>Never assume, never retry a failing call blindly.</p></div>
+        <div class="card"><h3>No Long Tasks</h3><p>No servers, watchers, or background processes.</p></div>
       </div>
     </section>
 
-    <!-- Footer -->
+    <hr>
+
+    <section>
+      <h2>Limitations</h2>
+      <div class="grid g2">
+        <div class="card"><h3>Single-File Ops</h3><p>No project-wide crawling or multi-file orchestration.</p></div>
+        <div class="card"><h3>Small Context</h3><p>Designed for local models with 4k–8k context.</p></div>
+        <div class="card"><h3>No LSP</h3><p>Search is rg-only. No find-references or definitions.</p></div>
+        <div class="card"><h3>macOS / Linux</h3><p>No Windows support currently.</p></div>
+      </div>
+    </section>
+
     <footer>
-       <p>Apache 2.0 Licensed</p>
-       <p style="margin-top: 0.5rem;">
-         <a href="https://github.com/hrhrprasath/mu" target="_blank">GitHub Repository →</a>
-       </p>
+      <p>Apache 2.0 Licensed &nbsp;·&nbsp; <a href="https://github.com/hrhrprasath/mu">GitHub →</a></p>
     </footer>
   </div>
 
   <script>
-    // Install command typing animation
-    const installCommand = document.getElementById('install-command');
-    const curlCommand = 'curl -L https://raw.githubusercontent.com/hrhrprasath/mu/main/mu -o /usr/local/bin/mu && chmod +x /usr/local/bin/mu';
-    
-    let i = 0;
-    function typeInstall() {
-      if (i < curlCommand.length) {
-        installCommand.textContent += curlCommand.charAt(i);
-        i++;
-        setTimeout(typeInstall, 50);
-      } else {
-        installCommand.textContent += ' \u21b5';
-      }
-    }
-    
-    setTimeout(typeInstall, 300);
-
-    // Demo output typing animation
-    const demoOutput = document.getElementById('demo-output');
-    const demoLines = [
-       '> \u03bc-code v0.1.0-beta.1',
-       '> model: qwen3.5:9b-mlx',
-       '> goal: add --dry-run flag',
-       '',
-       '\u2192 rg -n "deploy" src/',
-       '\u2192 read_file src/deploy.js:12-30',
-       '\u2192 edit_file src/deploy.js:18-20',
-       '\u2713 change applied'
+    const el = document.getElementById('demo');
+    const lines = [
+      '<span class="green">━━━━━━━━━━━━━━━━━━━━━━━━━━━ μ-code ━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>',
+      '<span class="dim">v0.1.0-beta.1 — llama3.2:3b — http://localhost:11434/v1</span>',
+      '<span class="dim">/goal · /exit · or just type your request · ``` for multi-line</span>',
+      '<span class="green">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>',
+      '',
+      '<span class="dim">goal:</span> add --dry-run flag to deploy command',
+      '',
+      '<span class="dim">  → rg -n "deploy" src/</span>',
+      '<span class="dim">  → read_file src/deploy.js:12-30</span>',
+      '<span class="dim">  → edit_file src/deploy.js:18-20</span>',
+      '<span class="green">  ✔ change applied</span>',
     ];
-
-    let demoIndex = 0;
-    function typeDemo() {
-      if (demoIndex < demoLines.length) {
-        const line = demoLines[demoIndex];
-        demoOutput.textContent += line + '\n';
-        demoIndex++;
-        setTimeout(typeDemo, 300);
+    let i = 0;
+    function tick() {
+      if (i < lines.length) {
+        el.innerHTML += lines[i] + '\n';
+        i++;
+        setTimeout(tick, 180);
       } else {
-        demoOutput.innerHTML += '<span class="typing-cursor"></span>';
+        el.innerHTML += '<span class="cursor"></span>';
       }
     }
-
-    // Intersection observer for fade-in animations
-    const observer = new IntersectionObserver((e) => {
-      e.forEach(el => {
-        if (el.isIntersecting) el.target.classList.add("visible");
-      });
-    });
-    document.querySelectorAll(".fade-in").forEach(el => observer.observe(el));
-
-    // Start demo typing after install completes
-    setTimeout(typeDemo, 1500);
+    setTimeout(tick, 400);
   </script>
 </body>
 </html>

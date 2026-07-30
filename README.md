@@ -23,10 +23,18 @@ curl -L https://raw.githubusercontent.com/hrhrprasath/mu/main/mu -o /usr/local/b
 
 Requires Node.js >= 18. Make sure `/usr/local/bin` is in your `PATH` (it is by default on macOS and most Linux distributions).
 
+Or use the install script to set up the binary and deploy skills to `~/.agents/skills/`:
+
+```bash
+git clone https://github.com/hrhrprasath/mu.git
+cd mu
+./install.sh
+```
+
 ## Prerequisites
 
 - **Node.js >= 18**
-- **ripgrep** (`rg`) — recommended. Used by the model for file search. Install with `brew install ripgrep`, `apt install ripgrep`, or see [official docs](https://github.com/BurntSushi/ripgrep#installation).
+- **ripgrep** (`rg`) — recommended. Used by the model for file search. Install with `brew install ripgrep`, `apt install ripgrep`, or see [official docs](https://github.com/BurntSibling/ripgrep#installation).
 - An **OpenAI-compatible API** running locally (Ollama, llama.cpp, mlx, vLLM).
 
 ## Quick start
@@ -88,6 +96,32 @@ mu [options] [--file <path>]...
 - **Safety by default** — every mutation shows a diff and requires approval; `auto_approve: true` skips the y/N gate but still always shows the diff
 - **Zero dependencies** — only Node.js core modules (`fs`, `path`, `readline`, `child_process`)
 - **Built for small models** — aggressive context trimming, small tool outputs, one atomic action per turn
+
+## Agent Skills — use mu as an executor
+
+mu ships with two [Agent Skills](https://agentskills.io) for the **architect + worker** pattern:
+
+| Skill | Purpose |
+|---|---|
+| `mu-code-delegate` | Delegate atomic edits to mu. The host AI reasons and plans; mu executes. |
+| `mu-code-config` | One-time setup — creates `~/.mu-code/config.json` and verifies the model. |
+
+Install them to any AI tool that supports the `.agents/skills/` standard (opencode, Claude Code, Pi, Codex CLI, VS Code/Copilot, Cursor, Windsurf):
+
+```bash
+./install.sh   # prompts where to install skills
+```
+
+### Workflow
+
+1. **Host AI reasons** — searches codebase, plans the change, determines exact file paths and line numbers
+2. **Host delegates** — runs `mu -g "<goal>" -p "<precise edit instructions>"`
+3. **mu executes** — reads files, edits lines, runs bash, shows diffs for approval
+4. **Host verifies** — checks the result, moves to next step
+
+### From any AI coding tool
+
+Once skills are deployed to `.agents/skills/`, host tools will auto-discover them. When you mention mu, the tool will follow the skill instructions — keeping all reasoning on its side and only delegating execution to mu.
 
 ## Configuration
 
