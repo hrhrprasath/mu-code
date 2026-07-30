@@ -1304,8 +1304,9 @@ async function agentTurn(history, rl, session) {
     const msg = data.message;
     history.push(msg);
 
-    if (msg.thinking) {
-      console.log(`\x1b[2m🤔 ${msg.thinking.trim()}\x1b[0m`);
+    const reasoning = msg.thinking || msg.reasoning;
+    if (reasoning) {
+      console.log(`\x1b[2m🤔 ${reasoning.trim()}\x1b[0m`);
     }
 
     if (!msg.tool_calls || msg.tool_calls.length === 0) {
