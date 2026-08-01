@@ -192,6 +192,21 @@ Workflow:
     <hr>
 
     <section>
+      <h2>Validated in Action</h2>
+      <p class="desc">Architect + worker benchmarked on the same MiniKV task with three local models — <span class="green">19/19 pytest tests pass</span>, <span class="green">0 lines written by the architect</span>.</p>
+      <div class="term" style="max-width: 760px;">
+        <table>
+          <tr><td>ornith:9b</td><td>18m 24s &middot; 2 bugs &middot; ~50–65% token savings</td></tr>
+          <tr><td>gemma4:12b-mlx</td><td>≈48 min &middot; 0 bugs, clean 1st pass &middot; ~50–60%</td></tr>
+          <tr><td>granite4.1:3b</td><td>≈20 min &middot; 3 bugs &middot; ~55–65% pure / ~35–50% realized</td></tr>
+        </table>
+      </div>
+      <p class="desc" style="margin-top: 1rem;">Bigger models write cleaner code but slower. μ offloads ~50–65% of billed main-context tokens — 100% locally.</p>
+    </section>
+
+    <hr>
+
+    <section>
       <h2>Install</h2>
       <div class="term">
         <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>

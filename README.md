@@ -123,6 +123,28 @@ Install them to any AI tool that supports the `.agents/skills/` standard (openco
 
 Once skills are deployed to `.agents/skills/`, host tools will auto-discover them. When you mention mu, the tool will follow the skill instructions — keeping all reasoning on its side and only delegating execution to mu.
 
+## Test Results — architect + worker in action
+
+μ was validated with the **architect + worker pattern**: opencode (deepseek-v4-flash-free) acted as architect and delegated every coding step to μ, which ran a local Ollama model. The same MiniKV task was run three times, swapping the local code-generation model. All three runs produced **0 lines written by the architect** and passed **19/19 pytest tests**.
+
+| Metric | ornith:9b | gemma4:12b-mlx | granite4.1:3b |
+|---|---|---|---|
+| **Wall-clock time** | 18m 24s | ≈ 48 min | ≈ 20 min |
+| **Modules correct on 1st pass** | 3/5 | 5/5 | 3/5 |
+| **Code bugs generated** | 2 | 0 | 3 |
+| **Main-model tokens (pure delegation)** | ~11.5K | ~13.6K | ~11K |
+| **Main-model tokens (incl. fixes)** | ~11.5K | ~17.4K | ~20.3K |
+| **Main-context savings** | ~50–65% | ~50–60% | ~55–65% pure / ~35–50% realized |
+
+Key takeaways:
+
+- **Bigger models = cleaner code, but slower.** gemma4:12b produced all 5 modules right the first time (0 bug-fix rounds) yet was ~2× slower than ornith. granite4.1:3b was fastest but dropped a method, misplaced files, and mangled an `edit_file` into a literal `\n` string.
+- **The architect is the quality gate.** Every bug was caught by the architect on read-back — μ has no self-correction loop. With small models, use **absolute paths + full-file `write_file`** and verify everything.
+- **Token offload works across models.** ~50–65% of main-provider (billed) context is saved by moving codegen to the free local model; every bug-fix round roughly halves the realized savings.
+- **Privacy is preserved.** All code generation ran 100% locally; nothing was uploaded.
+
+Full reports: [`test_reports/`](./test_reports/) — ornith · gemma4 · granite4.1. Recommendation: use a 10–12B model (e.g. `gemma4:12b-mlx`) when correctness matters; a 3B model only for trivial one-file tasks.
+
 ## Configuration
 
 μ reads config from `~/.mu-code/config.json`. All fields are optional.
