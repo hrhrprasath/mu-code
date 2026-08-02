@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta property="og:title" content="μ-code — Micro Coding Agent for Local LLMs">
+  <meta property="og:description" content="Single-file Node.js CLI for atomic LLM-driven edits. Run standalone or as a delegated sub-agent — architect + worker pattern with Agent Skills.">
+  <meta name="twitter:card" content="summary">
+  <title>μ-code — Micro Coding Agent for Local LLMs</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #000000;
+      --text: #e5e5e5;
+      --green: #00ff88;
+      --card: #111;
+      --muted: #888;
+      --border: #222;
+    }
+    body {
+      font-family: 'Courier New', monospace;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,255,136,0.03) 2px, rgba(0,255,136,0.03) 4px);
+      z-index: 9999;
+    }
+    .container { max-width: 960px; margin: 0 auto; padding: 0 1.5rem; }
+
+    .hero { text-align: center; padding: 5rem 0 3rem; }
+    .hero h1 { font-size: clamp(2.5rem, 5vw, 4rem); color: var(--green); margin-bottom: 0.5rem; }
+    .hero .sub { font-size: clamp(0.95rem, 1.5vw, 1.15rem); color: var(--muted); }
+    .hero .links { margin-top: 0.75rem; font-size: 0.85rem; color: #555; }
+    .hero .links a { color: var(--green); text-decoration: none; }
+    .hero .links a:hover { text-decoration: underline; }
+
+    section { padding: 2.5rem 0; }
+    h2 { color: var(--green); text-align: center; font-size: 1.3rem; margin-bottom: 1.5rem; }
+    .desc { text-align: center; color: var(--muted); margin-bottom: 1.5rem; font-size: 0.9rem; }
+    .lead { text-align: center; color: var(--muted); max-width: 740px; margin: 0 auto 1.25rem; font-size: 0.9rem; line-height: 1.7; }
+    .beta { display: inline-block; margin-top: 1.1rem; padding: 0.4rem 1rem; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); font-size: 0.8rem; }
+
+    .grid { display: grid; gap: 1rem; }
+    .g4 { grid-template-columns: repeat(4, 1fr); }
+    .g3 { grid-template-columns: repeat(3, 1fr); }
+    .g2 { grid-template-columns: repeat(2, 1fr); }
+    .card {
+      background: var(--card);
+      padding: 1.25rem;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--green);
+    }
+    .card h3 { color: var(--green); font-size: 0.9rem; margin-bottom: 0.4rem; }
+    .card p { color: var(--muted); font-size: 0.8rem; line-height: 1.5; }
+
+    .term {
+      background: #0a0a0a;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1.25rem;
+      max-width: 740px;
+      margin: 0 auto;
+      font-size: 0.85rem;
+      line-height: 1.5;
+      overflow-x: auto;
+    }
+    .term pre { font-family: inherit; white-space: pre; }
+    .term .dots { display: flex; gap: 0.4rem; margin-bottom: 0.75rem; }
+    .term .dot { width: 10px; height: 10px; border-radius: 50%; background: #333; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border); }
+    td:first-child { color: var(--green); white-space: nowrap; }
+    td:last-child { color: var(--muted); width: 100%; }
+
+    code { color: var(--green); }
+    .green { color: var(--green); }
+    .muted { color: var(--muted); }
+    .dim { color: #555; }
+
+    hr { border: none; border-top: 1px solid var(--border); margin: 2.5rem 0; }
+
+    footer { text-align: center; padding: 2rem 0; font-size: 0.85rem; color: #555; }
+    footer a { color: var(--green); text-decoration: none; }
+
+    .cursor {
+      display: inline-block;
+      width: 2px;
+      height: 1em;
+      background: var(--green);
+      animation: blink 1s step-end infinite;
+      vertical-align: middle;
+    }
+    @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+
+    @media (max-width: 700px) { .g4 { grid-template-columns: repeat(2, 1fr); } .g3 { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 480px) { .g4, .g3, .g2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <section class="hero">
+      <h1>μ-code</h1>
+      <p class="sub">Micro Coding Agent for Local LLMs</p>
+      <p class="links">Single-file Node.js CLI &bull; Zero dependencies &bull; <a href="https://github.com/hrhrprasath/mu-code">GitHub →</a></p>
+      <p class="beta">⚠ Beta — In active early development. The tool interface is stable, but CLI options and config flags may refine before v1.0.</p>
+    </section>
+
+    <section>
+      <div class="term">
+        <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+        <pre id="demo"></pre>
+      </div>
+    </section>
+
+    <section>
+      <h2>Why μ-code?</h2>
+      <p class="lead">Frontier API tokens feel practically infinite today, but that won't last forever. As AI dev tools scale, token budgets, strict rate limits, and shrinking free tiers are bound to become standard enterprise policy.</p>
+      <p class="lead">What's more, local models are far more capable than their size suggests — especially with MLX acceleration on Apple Silicon. Even a 3B model is fast enough to breeze through these smaller tasks, so there's no reason to spend a frontier token on them at all.</p>
+      <p class="lead">μ-code was built around a simple split: top-tier models act as architects, using their large context windows and strong reasoning to plan and map out changes; μ-code acts as the local worker, handling small, single-file, atomic tasks with fast open-weight local models. We're building and battle-testing μ-code today so that when strict token caps hit, your local workflow is already locked in. Zero API costs, zero rate limits, and no context bloat for small file edits.</p>
+      <div class="grid g3">
+        <div class="card">
+          <h3>Architect + Worker</h3>
+          <p>Top-tier models plan and reason. μ-code executes atomic edits locally with fast open-weight models.</p>
+        </div>
+        <div class="card">
+          <h3>Zero Dependencies</h3>
+          <p>Only Node.js core — no npm, no binaries beyond ripgrep. Runs anywhere Node 18+ does.</p>
+        </div>
+        <div class="card">
+          <h3>Future-Proof</h3>
+          <p>Built for when token budgets tighten. Your local workflow is ready — no API fees, no rate limits.</p>
+        </div>
+      </div>
+    </section>
+
+    <hr>
+
+    <section>
+      <h2>Two Ways to Run</h2>
+      <p class="desc">The same binary works standalone or as a delegated sub-agent.</p>
+      <div class="grid g2">
+        <div class="card">
+          <h3>Standalone CLI</h3>
+          <p>Run <code>mu</code> interactively or one-shot with <code>-p</code>. You drive it directly — set goals, read/edit files, approve diffs.</p>
+        </div>
+        <div class="card">
+          <h3>Sub-Agent</h3>
+          <p>Delegate from a host AI (opencode, Claude Code, Codex CLI) via the <code>mu-code-delegate</code> skill. Host reasons and plans; μ-code executes.</p>
+        </div>
+      </div>
+    </section>
+
+    <hr>
+
+    <section>
+      <h2>How It Works</h2>
+      <p class="desc">μ-code gives the model four tools. Every mutation shows a diff and requires approval.</p>
+      <div class="grid g4">
+        <div class="card">
+          <h3>bash_exec</h3>
+          <p>Shell commands — mainly <code>rg -n</code> to locate lines. 30s timeout, 10MB buffer.</p>
+        </div>
+        <div class="card">
+          <h3>read_file</h3>
+          <p>Read text files by line range. Binary detection built in.</p>
+        </div>
+        <div class="card">
+          <h3>edit_file</h3>
+          <p>Replace lines by number. LCS diff before approval. Never reproduces full files.</p>
+        </div>
+        <div class="card">
+          <h3>write_file</h3>
+          <p>Write or append content. Creates directories automatically.</p>
+        </div>
+      </div>
+    </section>
+
+    <hr>
+
+    <section>
+      <h2>Agent Skills — Delegate to μ-code</h2>
+      <p class="desc">Standard <a href="https://agentskills.io" style="color:var(--green);">Agent Skills</a> for the architect + worker pattern. Your host AI reasons; μ-code executes.</p>
+      <div class="term" style="margin-bottom: 1rem;">
+        <table>
+          <tr><td>mu-code-delegate</td><td>Delegate atomic edits. Host reasons, μ-code executes.</td></tr>
+          <tr><td>mu-code-config</td><td>One-time setup of ~/.mu-code/config.json.</td></tr>
+        </table>
+      </div>
+      <div class="term">
+        <pre>Install to any tool supporting <span class="green">.agents/skills/</span>:
+
+  opencode · Claude Code · Pi · Codex CLI
+  VS Code/Copilot · Cursor · Windsurf
+
+  <span class="dim">git clone https://github.com/hrhrprasath/mu-code.git
+  cd mu-code
+  ./install.sh</span>
+
+Workflow:
+  1. Host AI reasons — searches, plans, finds line numbers
+  2. Host delegates — runs <span class="green">mu -g "goal" -p "instructions"</span>
+  3. μ-code executes — reads, edits, shows diffs
+  4. Host verifies — checks result, moves to next step</pre>
+      </div>
+    </section>
+
+    <hr>
+
+    <section>
+      <h2>Validated in Action</h2>
+      <p class="desc">Architect + worker benchmarked on the same MiniKV task with three local models — <span class="green">19/19 pytest tests pass</span>, <span class="green">0 lines written by the architect</span>.</p>
+      <div class="term" style="max-width: 760px;">
+        <table>
+          <tr><td><a href="test_reports/mu_delegation_test_report_ornith.md" style="color:var(--green); text-decoration:none;">ornith:9b</a></td><td>18m 24s &middot; 2 bugs &middot; ~50–65% token savings</td></tr>
+          <tr><td><a href="test_reports/mu_delegation_test_report_gemma4.md" style="color:var(--green); text-decoration:none;">gemma4:12b-mlx</a></td><td>≈48 min &middot; 0 bugs, clean 1st pass &middot; ~50–60%</td></tr>
+          <tr><td><a href="test_reports/mu_delegation_test_report_granite4.md" style="color:var(--green); text-decoration:none;">granite4.1:3b</a></td><td>≈20 min &middot; 3 bugs &middot; ~55–65% pure / ~35–50% realized</td></tr>
+        </table>
+      </div>
+      <p class="desc" style="margin-top: 1rem;">Bigger models write cleaner code, but slower. μ-code offloads ~50–65% of billed main-context tokens — 100% locally.</p>
+    </section>
+
+    <hr>
+
+    <section>
+      <h2>Install</h2>
+      <div class="term">
+        <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+        <pre>curl -L https://raw.githubusercontent.com/hrhrprasath/mu-code/main/mu \
+  -o /usr/local/bin/mu && chmod +x /usr/local/bin/mu</pre>
+      </div>
+    </section>
+
+    <section>
+      <h2>Quick Start</h2>
+      <p class="desc">Create <code>~/.mu-code/config.json</code>:</p>
+      <div class="term" style="margin-bottom: 1rem;">
+        <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+        <pre>{
+  <span class="green">"model"</span>: <span class="muted">"llama3.2:3b"</span>,
+  <span class="green">"ai_base_url"</span>: <span class="muted">"http://localhost:11434/v1"</span>,
+  <span class="green">"num_ctx"</span>: <span class="muted">8192</span>,
+  <span class="green">"auto_approve"</span>: <span class="muted">false</span>,
+  <span class="green">"think"</span>: <span class="muted">false</span>
+}</pre>
+      </div>
+      <p class="desc">Then run <code>mu -f src/main.go</code>.</p>
+    </section>
+
+    <hr>
+
+    <section>
+      <h2>In-Session Commands</h2>
+      <div class="term" style="max-width: 520px;">
+        <table>
+          <tr><td>/goal</td><td>Show current session goal</td></tr>
+          <tr><td>/goal &lt;text&gt;</td><td>Update session goal</td></tr>
+          <tr><td>/debug</td><td>Show estimated prompt token breakdown</td></tr>
+          <tr><td>/exit / /quit</td><td>Exit</td></tr>
+          <tr><td>```</td><td>Multi-line input</td></tr>
+        </table>
+      </div>
+    </section>
+
+    <hr>
+
+    <section>
+      <h2>Design Principles</h2>
+      <div class="grid g3">
+        <div class="card"><h3>Small Steps</h3><p>One file, one concern, one tool call at a time.</p></div>
+        <div class="card"><h3>Search with rg</h3><p>No LSP or symbol index — just ripgrep.</p></div>
+        <div class="card"><h3>Read What You Need</h3><p>Tight line ranges after rg pinpoints the location.</p></div>
+        <div class="card"><h3>Skeleton First</h3><p>Write a skeleton, then fill in with edits.</p></div>
+        <div class="card"><h3>Trust the Result</h3><p>Never assume, never retry a failing call blindly.</p></div>
+        <div class="card"><h3>No Long Tasks</h3><p>No servers, watchers, or background processes.</p></div>
+      </div>
+    </section>
+
+    <hr>
+
+    <section>
+      <h2>Limitations</h2>
+      <div class="grid g2">
+        <div class="card"><h3>Single-File Ops</h3><p>No project-wide crawling or multi-file orchestration.</p></div>
+        <div class="card"><h3>Small Context</h3><p>Designed for local models with 4k–8k context.</p></div>
+        <div class="card"><h3>No LSP</h3><p>Search is rg-only. No find-references or definitions.</p></div>
+        <div class="card"><h3>macOS / Linux</h3><p>No Windows support currently.</p></div>
+      </div>
+    </section>
+
+    <footer>
+      <p>Apache 2.0 Licensed &nbsp;·&nbsp; <a href="https://github.com/hrhrprasath/mu-code">GitHub →</a></p>
+    </footer>
+  </div>
+
+  <script>
+    const el = document.getElementById('demo');
+    const lines = [
+      '<span class="green">━━━━━━━━━━━━━━━━━━━━━━━━━━━ μ-code ━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>',
+      '<span class="dim">v0.1.0-beta.1 — llama3.2:3b — http://localhost:11434/v1</span>',
+      '<span class="dim">/goal · /exit · or just type your request · ``` for multi-line</span>',
+      '<span class="green">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>',
+      '',
+      '<span class="dim">goal:</span> add --dry-run flag to deploy command',
+      '',
+      '<span class="dim">  → rg -n "deploy" src/</span>',
+      '<span class="dim">  → read_file src/deploy.js:12-30</span>',
+      '<span class="dim">  → edit_file src/deploy.js:18-20</span>',
+      '<span class="green">  ✔ change applied</span>',
+    ];
+    let i = 0;
+    function tick() {
+      if (i < lines.length) {
+        el.innerHTML += lines[i] + '\n';
+        i++;
+        setTimeout(tick, 180);
+      } else {
+        el.innerHTML += '<span class="cursor"></span>';
+      }
+    }
+    setTimeout(tick, 400);
+  </script>
+</body>
+</html>
