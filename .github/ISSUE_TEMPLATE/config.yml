@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: μ-code documentation
+    url: https://github.com/hrhrprasath/mu-code#readme
+    about: Read the README before opening an issue
+  - name: Security issues
+    url: https://github.com/hrhrprasath/mu-code/security/policy
+    about: Report security vulnerabilities privately, not in public issues
