@@ -19,13 +19,22 @@ We're building and battle-testing μ-code today so that when strict token caps h
 
 ## Install
 
+μ-code ships as a **single native binary** (no Node.js, no runtime dependencies) built on every release by a GitHub Actions pipeline covering **Linux / macOS / Windows** (amd64 + arm64).
+
+Download the latest binary for your platform:
+
 ```bash
-curl -L https://raw.githubusercontent.com/hrhrprasath/mu-code/main/mu -o /usr/local/bin/mu && chmod +x /usr/local/bin/mu
+# macOS (Intel)
+curl -sL https://github.com/hrhrprasath/mu-code/releases/latest/download/mu-darwin-amd64.tar.gz | tar xz -C /usr/local/bin
+# macOS (Apple Silicon)
+curl -sL https://github.com/hrhrprasath/mu-code/releases/latest/download/mu-darwin-arm64.tar.gz | tar xz -C /usr/local/bin
+# Linux
+curl -sL https://github.com/hrhrprasath/mu-code/releases/latest/download/mu-linux-amd64.tar.gz | tar xz -C /usr/local/bin
 ```
 
-Requires Node.js >= 18. Make sure `/usr/local/bin` is in your `PATH` (it is by default on macOS and most Linux distributions).
+Windows users: grab `mu-windows-amd64.zip` from the [releases page](https://github.com/hrhrprasath/mu-code/releases).
 
-Or use the install script to set up the binary and deploy skills to `~/.agents/skills/`:
+Or use the install script, which downloads the correct release binary for your OS/arch and deploys skills to `~/.agents/skills/`:
 
 ```bash
 git clone https://github.com/hrhrprasath/mu-code.git
@@ -35,9 +44,9 @@ cd mu
 
 ## Prerequisites
 
-- **Node.js >= 18**
 - **ripgrep** (`rg`) — recommended. Used by the model for file search. Install with `brew install ripgrep`, `apt install ripgrep`, or see [official docs](https://github.com/BurntSibling/ripgrep#installation).
 - An **OpenAI-compatible API** running locally (Ollama, llama.cpp, mlx, vLLM).
+- **Go >= 1.22** — only needed to build from source; the released binaries run standalone.
 
 ## Quick start
 
@@ -105,7 +114,7 @@ Pick whichever fits the moment: drive it yourself for quick edits, or hand it to
 - **One file at a time** — no project-wide crawling, no LSP, no symbol index
 - **Line-number editing** — the model never needs to reproduce whitespace from memory. `rg` finds the line, `read_file` shows it, `edit_file` replaces it by number
 - **Safety by default** — every mutation shows a diff and requires approval; `auto_approve: true` skips the y/N gate but still always shows the diff
-- **Zero dependencies** — only Node.js core modules (`fs`, `path`, `readline`, `child_process`)
+- **Single native binary** — written in Go, compiled statically with zero dependencies; no Node.js required
 - **Built for small models** — aggressive context trimming, small tool outputs, one atomic action per turn
 
 ## Agent Skills — use μ-code as an executor
@@ -226,8 +235,27 @@ UPPER_CASE (e.g. `MODEL`, `AI_BASE_URL`, `NUM_CTX`, `AUTO_APPROVE`).
 - **No LSP / symbol index** — search is `rg`-only, scoped to specific files or narrow directories.
 - **Small context windows** — designed for local models with 4k–8k context. Not a Cursor / Copilot replacement.
 - **Line-range editing** — the model edits by line number, not by semantic understanding. It never reproduces full files from memory.
-- **Linux / macOS only** — no Windows support currently.
+- **`bash_exec` uses `cmd.exe` on Windows** — ripgrep-style search works, but shell syntax differs. Linux/macOS use `/bin/bash`.
 - **`auto_approve: true` gives the model unrestricted file and shell access** — the model can read, write, or delete any file your user owns. Use only in sandboxed or trusted environments.
+
+## Building & releasing
+
+μ-code is a Go module at the repo root (stdlib only, no third-party deps).
+
+```bash
+go build -o mu .        # local build for your platform
+go vet ./...
+go test ./...
+```
+
+Releases are produced by a single GitHub Actions pipeline (`.github/workflows/build.yml`):
+
+- **Every push / PR** — `go vet` + `go test` + a cross-compiled build for `linux`, `darwin`, and `windows` (amd64/arm64).
+- **Tag push `v*`** — the same pipeline archives each binary, generates checksums, and attaches them to a GitHub Release, so `releases/latest/download/mu-<os>-<arch>.tar.gz` always points at the newest version.
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0   # triggers the release
+```
 
 ## License
 

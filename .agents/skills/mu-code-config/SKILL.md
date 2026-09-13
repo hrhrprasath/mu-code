@@ -2,7 +2,7 @@
 name: mu-code-config
 description: >
   Set up mu (μ-code) infrastructure: create ~/.mu-code/config.json,
-  validate the mu script, and verify the LLM model is reachable.
+  validate the mu binary, and verify the LLM model is reachable.
   Invoked by mu-code-delegate on first use or config error.
   Not intended for direct user invocation.
 license: Apache-2.0
@@ -18,7 +18,7 @@ Checks and bootstraps the mu runtime environment. Run this before first delegati
 
 ```bash
 test -f ~/.mu-code/config.json && echo "found" || echo "missing"
-node --check /path/to/mu && echo "valid" || echo "invalid"
+command -v mu >/dev/null && mu --version || echo "mu not installed"
 ```
 
 ## Steps
@@ -48,16 +48,16 @@ If `~/.mu-code/config.json` is missing or malformed, create it:
 }
 ```
 
-### 3. Validate mu script
+### 3. Validate the mu binary
 
 ```bash
-node --check /path/to/mu
+mu --version
 ```
 
 ### 4. Test model connectivity
 
 ```bash
-timeout 15 node /path/to/mu -p "ok" 2>&1 | head -20
+timeout 15 mu -p "ok" 2>&1 | head -20
 ```
 
 ### 5. Report

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-MU_SOURCE="$(cd "$(dirname "$0")" && pwd)/mu"
+REPO="hrhrprasath/mu-code"
 LIB_DIR="$HOME/.local/share/mu-code"
 BIN_DIR="$HOME/.local/bin"
 MU_LIB="$LIB_DIR/mu"
@@ -10,18 +10,55 @@ SKILLS_SOURCE="$(cd "$(dirname "$0")" && pwd)/.agents/skills"
 
 echo "━━━━━ Installing μ-code ━━━━━"
 
-# --- install mu binary ---
+# --- detect OS / arch ---------------------------------------------------
+os=$(uname -s | tr '[:upper:]' '[:lower:]')
+arch=$(uname -m)
+case "$arch" in
+  x86_64)  goarch=amd64 ;;
+  aarch64|arm64) goarch=arm64 ;;
+  *) echo "unsupported architecture: $arch"; exit 1 ;;
+esac
+
+archive="mu-${os}-${goarch}.tar.gz"
+url="https://github.com/${REPO}/releases/latest/download/${archive}"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+echo "  GET  $url"
+if ! curl -sL --fail -o "${tmp}/${archive}" "$url"; then
+  echo "✘ Failed to download $url"
+  echo "  Check https://github.com/${REPO}/releases for available binaries."
+  exit 1
+fi
+
+# --- extract binary -----------------------------------------------------
+if [ "$os" = "darwin" ] || [ "$os" = "linux" ]; then
+  tar -xzf "${tmp}/${archive}" -C "$tmp"
+  mu_bin="$tmp/mu"
+else
+  echo "✘ Windows install via this script is not yet supported."
+  echo "  Download the .zip manually from https://github.com/${REPO}/releases"
+  exit 1
+fi
+
+if [ ! -x "$mu_bin" ]; then
+  echo "✘ Downloaded archive did not contain the 'mu' binary."
+  exit 1
+fi
+
+chmod 755 "$mu_bin"
+
+# --- install to lib + symlink -------------------------------------------
 echo "  lib  → $MU_LIB"
 mkdir -p "$LIB_DIR"
-cp "$MU_SOURCE" "$MU_LIB"
+cp "$mu_bin" "$MU_LIB"
 chmod 755 "$MU_LIB"
 
-# --- symlink into PATH ---
 echo "  link → $MU_BIN"
 mkdir -p "$BIN_DIR"
 ln -sf "$MU_LIB" "$MU_BIN"
 
-# --- install skills to .agents/skills ---
+# --- install skills to .agents/skills -----------------------------------
 choices=()
 echo ""
 echo "Install skills to the standard .agents/skills directory?"
@@ -62,7 +99,7 @@ if [ ${#choices[@]} -gt 0 ] && [ -d "$SKILLS_SOURCE" ]; then
   done
 fi
 
-# --- PATH check ---
+# --- PATH check ---------------------------------------------------------
 case ":$PATH:" in
   *:"$BIN_DIR":*) ;;
   *)

@@ -1,8 +1,8 @@
 ---
 name: mu-code-delegate
 description: >
-  Delegate atomic line-number edits to mu (μ-code), a single-file
-  Node.js CLI agent for local LLMs. The host AI does all reasoning
+  Delegate atomic line-number edits to mu (μ-code), a native
+  Go binary CLI agent for local LLMs. The host AI does all reasoning
   and planning; mu only executes precise read/edit/write/bash steps.
   Triggers on: mu, mu-code, delegate.
 license: Apache-2.0
@@ -52,7 +52,7 @@ Search the codebase with grep/read, plan the change, determine exact file paths 
 Run mu in single-shot mode:
 
 ```bash
-node /path/to/mu -g "<one-line goal>" -p "<precise instructions>"
+mu -g "<one-line goal>" -p "<precise instructions>"
 ```
 
 | Flag | Purpose |
@@ -72,7 +72,7 @@ Check mu's output. If it failed, refine the prompt and retry.
 
 ### 4. Verify
 
-Run final checks (`node --check`, syntax validation, test).
+Run final checks (build, syntax validation, test).
 
 ## Example
 
@@ -83,8 +83,8 @@ Run final checks (`node --check`, syntax validation, test).
 **Delegated step:**
 
 ```bash
-node ./mu -g "Add --dry-run option" \
-  -p "In mu line 1510, add to the options object: {
+mu -g "Add --dry-run option" \
+  -p "Edit <file> at line 1510, add to the options object: {
     name: 'dry-run',
     alias: 'd',
     type: 'boolean',
@@ -96,7 +96,7 @@ node ./mu -g "Add --dry-run option" \
 
 | Property | Value |
 |----------|-------|
-| Language | JS (Node >= 18, zero deps) |
+| Language | Go (single native binary, stdlib only) |
 | Config | `~/.mu-code/config.json` |
 | Default model | llama3.2:3b via Ollama :11434 |
 | Context | 6000 tokens |
