@@ -1,7 +1,16 @@
-node_modules/
+# Build artifacts
+/mu
+/mu.exe
+/dist/
+*.test
+coverage.out
+*.out
+
+# Editor / OS
 .DS_Store
 *.log
 .vscode/
 .idea/
-/mu
-/mu.exe
+
+# Dependencies (tooling only — the Go module has none)
+node_modules/

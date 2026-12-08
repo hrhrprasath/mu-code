@@ -1,0 +1,11 @@
+{
+  "architect_model": "opencode/deepseek-v4.1-flash-free",
+  "ai_base_url": "http://localhost:11434/v1",
+  "max_run_seconds": 3600,
+  "scenarios": [
+    { "slug": "ornith-9b",      "model": "ornith:9b",       "label": "ornith:9b (9.0B)" },
+    { "slug": "gemma4-12b",     "model": "gemma4:12b-mlx",  "label": "gemma4:12b-mlx (12B)" },
+    { "slug": "granite4.2-3b",  "model": "granite4.2:3b",   "label": "granite4.2:3b (3.3B)" },
+    { "slug": "qwen3.5-9b",     "model": "qwen3.5:9b-mlx",  "label": "qwen3.5:9b-mlx (9B)" }
+  ]
+}

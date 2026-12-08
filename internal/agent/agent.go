@@ -1,29 +1,24 @@
-package main
+// Package agent runs the LLM ↔ tool loop: parse the model's tool calls,
+// normalize fuzzy names/arguments, gate mutations behind approval, and feed
+// results back until the model produces a plain-text answer.
+package agent
 
 import (
-	"bufio"
 	"encoding/json"
 	"fmt"
-	"os"
 	"regexp"
+	"strconv"
 	"strings"
+
+	"github.com/hrhrprasath/mu-code/internal/config"
+	"github.com/hrhrprasath/mu-code/internal/llm"
+	"github.com/hrhrprasath/mu-code/internal/tools"
+	"github.com/hrhrprasath/mu-code/internal/ui"
 )
 
-// ---------------------------------------------------------------------------
-// Interactive input
-// ---------------------------------------------------------------------------
-
-var inputReader = bufio.NewReader(os.Stdin)
-
-func readLine() (string, error) {
-	line, err := inputReader.ReadString('\n')
-	if err != nil {
-		if len(line) > 0 {
-			return strings.TrimRight(line, "\r\n"), nil
-		}
-		return "", err
-	}
-	return strings.TrimRight(line, "\r\n"), nil
+// Session holds per-conversation state.
+type Session struct {
+	Goal string
 }
 
 // ---------------------------------------------------------------------------
@@ -121,7 +116,7 @@ func normalizeArgKeys(name string, args map[string]interface{}) map[string]inter
 var trailingCommaRe = regexp.MustCompile(`,\s*([}\]])`)
 var singleQuoteRe = regexp.MustCompile(`'([^']*)'`)
 
-func lenientJsonParse(s string) (map[string]interface{}, bool, string) {
+func lenientJSONParse(s string) (map[string]interface{}, bool, string) {
 	var v map[string]interface{}
 	if err := json.Unmarshal([]byte(s), &v); err == nil {
 		return v, false, ""
@@ -147,11 +142,11 @@ func parseToolArgs(raw json.RawMessage) (map[string]interface{}, string, error) 
 	case map[string]interface{}:
 		return v, "", nil
 	case string:
-		parsed, repaired, perr := lenientJsonParse(v)
+		parsed, repaired, perr := lenientJSONParse(v)
 		if parsed == nil {
 			msg := fmt.Sprintf("Could not parse tool call arguments as JSON: %s. You sent: %s. "+
 				"Arguments must be valid JSON with double-quoted keys and string values, and no trailing commas.",
-				perr, sliceStart(v, 300))
+				perr, ui.SliceStart(v, 300))
 			return nil, "", fmt.Errorf("%s", msg)
 		}
 		note := ""
@@ -162,13 +157,6 @@ func parseToolArgs(raw json.RawMessage) (map[string]interface{}, string, error) 
 	default:
 		return map[string]interface{}{}, "", nil
 	}
-}
-
-func sliceStart(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n]
 }
 
 func stableStringify(v interface{}) string {
@@ -218,7 +206,7 @@ func fileFocusNote(name string, args map[string]interface{}) string {
 	default:
 		return ""
 	}
-	filePath := strArg(args, "path")
+	filePath := tools.StrArg(args, "path")
 	if filePath == "" {
 		return ""
 	}
@@ -249,9 +237,6 @@ func logToolOutcome(name string, result map[string]interface{}) {
 	if e, ok := result["error"].(bool); ok && e {
 		msg, _ := result["stderr"].(string)
 		if msg == "" {
-			if em, ok := result["error"].(bool); ok {
-				_ = em
-			}
 			msg = "failed"
 		}
 		fmt.Printf("\x1b[31m✗ %s failed: %s\x1b[0m\n", name, msg)
@@ -265,29 +250,15 @@ func logToolOutcome(name string, result map[string]interface{}) {
 }
 
 // ---------------------------------------------------------------------------
-// Session & confirmation
+// Diagnostics
 // ---------------------------------------------------------------------------
 
-type session struct {
-	goal string
-}
+func diagnoseEmptyResponse(data llm.Result) string {
+	promptTokens := data.PromptCount
+	outputTokens := data.EvalCount
+	doneReason := data.DoneReason
 
-func confirm(promptText string) bool {
-	fmt.Println(promptText)
-	if autoApprove {
-		return true
-	}
-	ans, _ := readLine()
-	normalized := strings.ToLower(strings.TrimSpace(ans))
-	return normalized == "y" || normalized == "yes"
-}
-
-func diagnoseEmptyResponse(data llmResult) string {
-	promptTokens := data.promptCount
-	outputTokens := data.evalCount
-	doneReason := data.doneReason
-
-	lines := []string{fmt.Sprintf("\x1b[33m[empty response from %s]\x1b[0m", model)}
+	lines := []string{fmt.Sprintf("\x1b[33m[empty response from %s]\x1b[0m", config.Model)}
 	if outputTokens != 0 || promptTokens != 0 || doneReason != "" {
 		extra := fmt.Sprintf("\x1b[2m  prompt_tokens=%s  output_tokens=%s", orQ(promptTokens), orQ(outputTokens))
 		if doneReason != "" {
@@ -323,23 +294,29 @@ func orQ(n int) string {
 	if n == 0 {
 		return "?"
 	}
-	return itoa(n)
+	return strconv.Itoa(n)
 }
 
-func bailOutStuck(history *[]Message, reason string) string {
+func bailOutStuck(history *[]llm.Message, reason string) string {
 	fmt.Printf("\x1b[33m[stopped: %s]\x1b[0m\n", reason)
-	*history = append(*history, systemMsg(
+	*history = append(*history, llm.SystemMsg(
 		"Stopped: "+reason+". Stop trying variations of the same call — summarize what's failing for the "+
 			"user in plain text and ask how they want to proceed instead of issuing more tool calls.",
 	))
 	return "[stopped: " + reason + " — asked the model to pause and report back instead of continuing to retry]"
 }
 
-func pushToolMessage(history *[]Message, toolName, contentJSON string) {
-	*history = append(*history, Message{
-		Role:     "tool",
-		Content:  json.RawMessage(contentJSON),
-		ToolName: toolName,
+// pushToolMessage appends a tool-result message. OpenAI-compatible APIs
+// (Ollama, llama.cpp, vLLM, OpenAI) require the tool message's `content` to be
+// a JSON *string*, never a bare object, and require `tool_call_id` to match the
+// assistant tool call it answers.
+func pushToolMessage(history *[]llm.Message, callID, toolName, contentJSON string) {
+	content, _ := json.Marshal(contentJSON)
+	*history = append(*history, llm.Message{
+		Role:       "tool",
+		Content:    json.RawMessage(content),
+		ToolCallID: callID,
+		ToolName:   toolName,
 	})
 }
 
@@ -351,24 +328,39 @@ func resultJSON(result map[string]interface{}) string {
 	return string(b)
 }
 
+func appliedTrue(result map[string]interface{}) bool {
+	applied, ok := result["applied"].(bool)
+	return ok && applied
+}
+
+func runImpl(impl func(map[string]interface{}) map[string]interface{}, args map[string]interface{}) (result map[string]interface{}, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%v", r)
+		}
+	}()
+	return impl(args), nil
+}
+
 // ---------------------------------------------------------------------------
 // Agent turn
 // ---------------------------------------------------------------------------
 
-func agentTurn(history *[]Message, s session) (string, error) {
+// Turn runs one user prompt through the model/tool loop, appending to history.
+func Turn(history *[]llm.Message, s Session) (string, error) {
 	seenCalls := map[string]map[string]interface{}{}
 	dangerousCount := 0
 	repeatedErrorStreak := 0
 	readCount := 0
 	modifiedPaths := map[string]bool{}
 
-	for i := 0; i < maxToolIters; i++ {
-		trimmed := trimHistoryForContext(*history, s.goal)
-		data, err := callLLM(trimmed)
+	for i := 0; i < config.MaxToolIters; i++ {
+		trimmed := llm.TrimHistoryForContext(*history, s.Goal)
+		data, err := llm.CallLLM(trimmed)
 		if err != nil {
 			return "", err
 		}
-		msg := data.message
+		msg := data.Message
 		*history = append(*history, msg)
 
 		reasoning := msg.Thinking
@@ -380,13 +372,13 @@ func agentTurn(history *[]Message, s session) (string, error) {
 		}
 
 		if len(msg.ToolCalls) == 0 {
-			content := strings.TrimSpace(msg.contentString())
+			content := strings.TrimSpace(msg.ContentString())
 			if content == "" {
 				return diagnoseEmptyResponse(data), nil
 			}
 			if looksLikeFakeToolCall(content) {
 				fmt.Println("\x1b[33m(note: the model described a tool call as text/JSON instead of actually invoking it — nudging it for next time)\x1b[0m")
-				*history = append(*history, systemMsg(
+				*history = append(*history, llm.SystemMsg(
 					"Reminder: your previous reply described a tool call as JSON inside your text instead of actually "+
 						"invoking the tool. That has no effect — nothing was read or changed. If you intend to make that change, "+
 						"call the tool for real (edit_file/write_file/bash_exec/read_file) rather than writing JSON as prose.",
@@ -401,12 +393,12 @@ func agentTurn(history *[]Message, s session) (string, error) {
 
 			if parseErr != nil {
 				fmt.Printf("\x1b[31m✗ %s failed: could not parse arguments as JSON\x1b[0m\n", rawName)
-				pushToolMessage(history, rawName, resultJSON(map[string]interface{}{
+				pushToolMessage(history, call.ID, rawName, resultJSON(map[string]interface{}{
 					"error": parseErr.Error(),
 				}))
 				repeatedErrorStreak++
-				if repeatedErrorStreak >= repeatedErrorLimit {
-					return bailOutStuck(history, itoa(repeatedErrorLimit)+" tool errors in a row (unparseable arguments)"), nil
+				if repeatedErrorStreak >= config.RepeatedErrorLimit {
+					return bailOutStuck(history, strconv.Itoa(config.RepeatedErrorLimit)+" tool errors in a row (unparseable arguments)"), nil
 				}
 				continue
 			}
@@ -417,12 +409,12 @@ func agentTurn(history *[]Message, s session) (string, error) {
 			name, normalized := resolveToolName(rawName)
 			if name == "" {
 				fmt.Printf("\x1b[31m✗ %s failed: unknown tool\x1b[0m\n", rawName)
-				pushToolMessage(history, rawName, resultJSON(map[string]interface{}{
+				pushToolMessage(history, call.ID, rawName, resultJSON(map[string]interface{}{
 					"error": fmt.Sprintf("Unknown tool: %q. The only valid tool names are: %s. Call one of these exact names.", rawName, strings.Join(knownToolNames, ", ")),
 				}))
 				repeatedErrorStreak++
-				if repeatedErrorStreak >= repeatedErrorLimit {
-					return bailOutStuck(history, itoa(repeatedErrorLimit)+" tool errors in a row (unknown tool name)"), nil
+				if repeatedErrorStreak >= config.RepeatedErrorLimit {
+					return bailOutStuck(history, strconv.Itoa(config.RepeatedErrorLimit)+" tool errors in a row (unknown tool name)"), nil
 				}
 				continue
 			}
@@ -431,7 +423,7 @@ func agentTurn(history *[]Message, s session) (string, error) {
 			}
 			args = normalizeArgKeys(name, args)
 
-			if (name == "edit_file" || name == "write_file") && strArg(args, "path") == "" && lastFilePath != "" {
+			if (name == "edit_file" || name == "write_file") && tools.StrArg(args, "path") == "" && lastFilePath != "" {
 				args["path"] = lastFilePath
 			}
 
@@ -440,7 +432,7 @@ func agentTurn(history *[]Message, s session) (string, error) {
 
 			if name != "read_file" {
 				if prev, ok := seenCalls[signature]; ok {
-					fmt.Printf("\x1b[2m→ %s(%s)  [identical call already made this turn — reusing result, not re-running]\x1b[0m\n", name, mustJSON(args))
+					fmt.Printf("\x1b[2m→ %s(%s)  [identical call already made this turn — reusing result, not re-running]\x1b[0m\n", name, llm.MustJSON(args))
 					result = map[string]interface{}{
 						"repeated": true,
 						"note": "This exact call was already made earlier in this turn — reused its result rather than repeating it. " +
@@ -462,46 +454,46 @@ func agentTurn(history *[]Message, s session) (string, error) {
 			}
 
 			if result == nil {
-				if dangerousTools[name] && dangerousCount >= maxDangerousPerTurn {
-					fmt.Printf("\x1b[33m[stopped: %d edit/write/bash confirmations already requested this turn — likely a retry loop]\x1b[0m\n", maxDangerousPerTurn)
-					pushToolMessage(history, name, resultJSON(map[string]interface{}{
+				if tools.Dangerous[name] && dangerousCount >= config.MaxDangerousPerTurn {
+					fmt.Printf("\x1b[33m[stopped: %d edit/write/bash confirmations already requested this turn — likely a retry loop]\x1b[0m\n", config.MaxDangerousPerTurn)
+					pushToolMessage(history, call.ID, name, resultJSON(map[string]interface{}{
 						"error": true,
-						"note": "Stopped after " + itoa(maxDangerousPerTurn) + " edit/write/bash confirmations in one turn — this looks like a retry " +
+						"note": "Stopped after " + strconv.Itoa(config.MaxDangerousPerTurn) + " edit/write/bash confirmations in one turn — this looks like a retry " +
 							"loop rather than deliberate progress. Stop here, summarize the situation for the user in plain text, and ask " +
 							"how they want to proceed instead of issuing more tool calls.",
 					}))
 					return "[stopped: too many edit/write/bash confirmations requested in a single turn — likely a retry loop; asked the model to pause and report back]", nil
 				}
 
-				if name == "read_file" && readCount >= maxReadsPerTurn {
+				if name == "read_file" && readCount >= config.MaxReadsPerTurn {
 					result = map[string]interface{}{
 						"error": true,
-						"note": "You've already read " + itoa(readCount) + " files this turn without taking other action. " +
+						"note": "You've already read " + strconv.Itoa(readCount) + " files this turn without taking other action. " +
 							"Stop reading and make a change: call edit_file, bash_exec, or write_file, or ask " +
 							"the user. Re-reading the same files will not produce different content.",
 					}
 				} else {
-					fmt.Printf("\x1b[2m→ %s(%s)\x1b[0m\n", name, mustJSON(args))
-					impl := toolImpls[name]
+					fmt.Printf("\x1b[2m→ %s(%s)\x1b[0m\n", name, llm.MustJSON(args))
+					impl := tools.Impls[name]
 					if impl == nil {
 						result = map[string]interface{}{"error": "Unknown tool: " + name}
-					} else if dangerousTools[name] {
-						if (name == "edit_file" || name == "write_file") && modifiedPaths[strArg(args, "path")] {
-							*history = append(*history, systemMsg(
-								"Note: you already modified "+strArg(args, "path")+" earlier this turn. "+
+					} else if tools.Dangerous[name] {
+						if (name == "edit_file" || name == "write_file") && modifiedPaths[tools.StrArg(args, "path")] {
+							*history = append(*history, llm.SystemMsg(
+								"Note: you already modified "+tools.StrArg(args, "path")+" earlier this turn. "+
 									"If you are continuing incomplete content, stop — each write_file must contain COMPLETE content. "+
 									"If this is a separate change to the same file, it will still be shown for approval.",
 							))
-							fmt.Printf("\x1b[33m(note: %s was already modified this turn — if continuing partial content, reconsider)\x1b[0m\n", strArg(args, "path"))
+							fmt.Printf("\x1b[33m(note: %s was already modified this turn — if continuing partial content, reconsider)\x1b[0m\n", tools.StrArg(args, "path"))
 						}
-						preview := previewArgs(name, args)
+						preview := tools.PreviewArgs(name, args)
 						if strings.HasPrefix(preview, "[ERROR") {
 							errMsg := strings.TrimSuffix(strings.TrimPrefix(preview, "[ERROR"), "]")
 							fmt.Printf("\x1b[31m✗ %s — %s\x1b[0m\n", name, errMsg)
 							result = map[string]interface{}{"error": errMsg}
 						} else {
 							dangerousCount++
-							if confirm(preview) {
+							if ui.Confirm(preview) {
 								res, rErr := runImpl(impl, args)
 								if rErr != nil {
 									result = map[string]interface{}{"error": rErr.Error()}
@@ -529,7 +521,7 @@ func agentTurn(history *[]Message, s session) (string, error) {
 					}
 
 					if name == "bash_exec" {
-						if hint := bashScopeHint(strArg(args, "command")); hint != "" {
+						if hint := bashScopeHint(tools.StrArg(args, "command")); hint != "" {
 							result["hint"] = hint
 						}
 					}
@@ -543,8 +535,8 @@ func agentTurn(history *[]Message, s session) (string, error) {
 					if name == "read_file" {
 						readCount++
 					}
-					if (name == "edit_file" || name == "write_file") && appliedTrue(result) && strArg(args, "path") != "" {
-						modifiedPaths[strArg(args, "path")] = true
+					if (name == "edit_file" || name == "write_file") && appliedTrue(result) && tools.StrArg(args, "path") != "" {
+						modifiedPaths[tools.StrArg(args, "path")] = true
 					}
 					logToolOutcome(name, result)
 				}
@@ -558,26 +550,12 @@ func agentTurn(history *[]Message, s session) (string, error) {
 					repeatedErrorStreak = 0
 				}
 			}
-			pushToolMessage(history, name, resultJSON(result))
+			pushToolMessage(history, call.ID, name, resultJSON(result))
 
-			if repeatedErrorStreak >= repeatedErrorLimit {
-				return bailOutStuck(history, itoa(repeatedErrorLimit)+" tool errors in a row"), nil
+			if repeatedErrorStreak >= config.RepeatedErrorLimit {
+				return bailOutStuck(history, strconv.Itoa(config.RepeatedErrorLimit)+" tool errors in a row"), nil
 			}
 		}
 	}
 	return "[stopped: reached max tool iterations without a final answer]", nil
-}
-
-func appliedTrue(result map[string]interface{}) bool {
-	applied, ok := result["applied"].(bool)
-	return ok && applied
-}
-
-func runImpl(impl func(map[string]interface{}) map[string]interface{}, args map[string]interface{}) (result map[string]interface{}, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("%v", r)
-		}
-	}()
-	return impl(args), nil
 }

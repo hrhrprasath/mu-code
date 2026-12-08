@@ -2,7 +2,7 @@
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-> **⚠ Beta Notice:** μ-code is in active early development. The tool interface is functional and stable, but CLI options and config flags may refine before v1.0.
+> **v1.0.0 — Stable.** The CLI, tool contract, and config schema are stable. Breaking changes will follow [semantic versioning](https://semver.org/).
 
 ## Why μ-code?
 
@@ -34,17 +34,19 @@ curl -sL https://github.com/hrhrprasath/mu-code/releases/latest/download/mu-linu
 
 Windows users: grab `mu-windows-amd64.zip` from the [releases page](https://github.com/hrhrprasath/mu-code/releases).
 
-Or use the install script, which downloads the correct release binary for your OS/arch and deploys skills to `~/.agents/skills/`:
+Or use the install script, which installs the binary from the current checkout, deploys skills to `~/.agents/skills/`, and falls back to the latest release download when no source is available:
 
 ```bash
 git clone https://github.com/hrhrprasath/mu-code.git
 cd mu
-./install.sh
+./scripts/install.sh            # build/install the current checkout
+./scripts/install.sh --local    # never download; build from source
+./scripts/install.sh --release  # always download the latest release
 ```
 
 ## Prerequisites
 
-- **ripgrep** (`rg`) — recommended. Used by the model for file search. Install with `brew install ripgrep`, `apt install ripgrep`, or see [official docs](https://github.com/BurntSibling/ripgrep#installation).
+- **ripgrep** (`rg`) — recommended. Used by the model for file search. Install with `brew install ripgrep`, `apt install ripgrep`, or see [official docs](https://github.com/BurntSushi/ripgrep#installation).
 - An **OpenAI-compatible API** running locally (Ollama, llama.cpp, mlx, vLLM).
 - **Go >= 1.22** — only needed to build from source; the released binaries run standalone.
 
@@ -129,7 +131,7 @@ Pick whichever fits the moment: drive it yourself for quick edits, or hand it to
 Install them to any AI tool that supports the `.agents/skills/` standard (opencode, Claude Code, Pi, Codex CLI, VS Code/Copilot, Cursor, Windsurf):
 
 ```bash
-./install.sh   # prompts where to install skills
+./scripts/install.sh   # prompts where to install skills
 ```
 
 ### Workflow
@@ -164,6 +166,8 @@ Key takeaways:
 - **Privacy is preserved.** All code generation ran 100% locally; nothing was uploaded.
 
 Full reports: [ornith:9b](./test_reports/mu_delegation_test_report_ornith.md) · [gemma4:12b-mlx](./test_reports/mu_delegation_test_report_gemma4.md) · [granite4.1:3b](./test_reports/mu_delegation_test_report_granite4.md). Recommendation: use a 10–12B model (e.g. `gemma4:12b-mlx`) when correctness matters; a 3B model only for trivial one-file tasks.
+
+**Reproduce it yourself:** [`test_reports/harness/`](./test_reports/harness/README.md) re-runs these scenarios end-to-end with headless opencode as the architect and a local Ollama model behind μ-code, then regenerates the reports. Run `./test_reports/harness/run.sh` and pick a scenario (or all).
 
 ## Configuration
 
@@ -240,10 +244,11 @@ UPPER_CASE (e.g. `MODEL`, `AI_BASE_URL`, `NUM_CTX`, `AUTO_APPROVE`).
 
 ## Building & releasing
 
-μ-code is a Go module at the repo root (stdlib only, no third-party deps).
+μ-code is a Go module (stdlib only, no third-party deps) with a conventional
+`cmd/` + `internal/` layout:
 
 ```bash
-go build -o mu .        # local build for your platform
+go build -o mu ./cmd/mu  # local build for your platform
 go vet ./...
 go test ./...
 ```
@@ -254,7 +259,7 @@ Releases are produced by a single GitHub Actions pipeline (`.github/workflows/bu
 - **Tag push `v*`** — the same pipeline archives each binary, generates checksums, and attaches them to a GitHub Release, so `releases/latest/download/mu-<os>-<arch>.tar.gz` always points at the newest version.
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0   # triggers the release
+git tag v1.0.0 && git push origin v1.0.0   # triggers the release
 ```
 
 ## License

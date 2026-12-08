@@ -10,7 +10,9 @@
 
 ## Verification
 
-- [ ] `node --check mu` passes
+- [ ] `gofmt -l .` is empty
+- [ ] `go vet ./...` passes
+- [ ] `go test ./...` passes
 - [ ] Manual testing done (describe below)
 
 ## Related issues

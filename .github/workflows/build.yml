@@ -45,8 +45,8 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           [ -z "$VERSION" ] && VERSION="dev"
           go build -trimpath \
-            -ldflags "-s -w -X main.version=${VERSION}" \
-            -o "dist/mu${{ matrix.goos == 'windows' && '.exe' || '' }}" .
+            -ldflags "-s -w -X github.com/hrhrprasath/mu-code/internal/app.Version=${VERSION}" \
+            -o "dist/mu${{ matrix.goos == 'windows' && '.exe' || '' }}" ./cmd/mu
 
       - name: archive
         shell: bash

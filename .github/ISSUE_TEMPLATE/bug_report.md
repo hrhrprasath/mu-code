@@ -28,9 +28,10 @@ What actually happened. Paste the full error output, including any stack trace.
 
 ## Environment
 
-- **μ-code version:** (e.g. `0.1.0-beta.1`, `mu --version`)
-- **Node.js version:** (e.g. `v22.3.0`)
-- **OS:** (e.g. macOS 26.5, Ubuntu 24.04)
+- **μ-code version:** (e.g. `1.0.0`, `mu --version`)
+- **Install method:** (release binary, `./scripts/install.sh`, or built from source)
+- **OS / arch:** (e.g. macOS 26.5 arm64, Ubuntu 24.04 amd64)
+- **Go version:** (only if built from source, e.g. `go1.22.5`)
 - **Local model backend:** (e.g. Ollama 0.32.5, llama.cpp, mlx, vLLM)
 - **Model used:** (e.g. `llama3.2:3b`)
 

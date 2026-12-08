@@ -1,30 +1,35 @@
-package main
+// Package llm talks to an OpenAI-compatible chat-completions endpoint and
+// manages the token budget of the conversation history.
+package llm
 
 import (
 	"bytes"
-	"context"
+	stdctx "context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"strings"
 	"time"
+
+	"github.com/hrhrprasath/mu-code/internal/config"
+	"github.com/hrhrprasath/mu-code/internal/filectx"
 )
 
-// ---------------------------------------------------------------------------
-// Message / LLM types
-// ---------------------------------------------------------------------------
-
+// Message is one chat message in the OpenAI-compatible wire format.
 type Message struct {
-	Role      string          `json:"role"`
-	Content   json.RawMessage `json:"content,omitempty"`
-	Thinking  string          `json:"thinking,omitempty"`
-	Reasoning string          `json:"reasoning,omitempty"`
-	ToolCalls []ToolCall      `json:"tool_calls,omitempty"`
-	ToolName  string          `json:"tool_name,omitempty"`
+	Role       string          `json:"role"`
+	Content    json.RawMessage `json:"content,omitempty"`
+	ToolCallID string          `json:"tool_call_id,omitempty"`
+	Thinking   string          `json:"thinking,omitempty"`
+	Reasoning  string          `json:"reasoning,omitempty"`
+	ToolCalls  []ToolCall      `json:"tool_calls,omitempty"`
+	ToolName   string          `json:"tool_name,omitempty"`
 }
 
-func (m Message) contentString() string {
+// ContentString returns the message content, whether it is a JSON string or a
+// bare JSON value.
+func (m Message) ContentString() string {
 	if len(m.Content) == 0 {
 		return ""
 	}
@@ -35,22 +40,26 @@ func (m Message) contentString() string {
 	return string(m.Content)
 }
 
-func strMsg(content string) Message {
+// StrMsg builds a user message.
+func StrMsg(content string) Message {
 	b, _ := json.Marshal(content)
 	return Message{Role: "user", Content: b}
 }
 
-func systemMsg(content string) Message {
+// SystemMsg builds a system message.
+func SystemMsg(content string) Message {
 	b, _ := json.Marshal(content)
 	return Message{Role: "system", Content: b}
 }
 
+// ToolCall is one tool invocation requested by the model.
 type ToolCall struct {
 	ID       string           `json:"id,omitempty"`
 	Type     string           `json:"type,omitempty"`
 	Function ToolCallFunction `json:"function"`
 }
 
+// ToolCallFunction carries the tool name and raw JSON arguments.
 type ToolCallFunction struct {
 	Name      string          `json:"name"`
 	Arguments json.RawMessage `json:"arguments"`
@@ -67,10 +76,6 @@ type toolFunctionSpec struct {
 	Parameters  map[string]interface{} `json:"parameters"`
 }
 
-// ---------------------------------------------------------------------------
-// Tool schemas exposed to the model
-// ---------------------------------------------------------------------------
-
 func strProp(desc string) map[string]interface{} {
 	return map[string]interface{}{"type": "string", "description": desc}
 }
@@ -78,8 +83,6 @@ func strProp(desc string) map[string]interface{} {
 func intProp(desc string) map[string]interface{} {
 	return map[string]interface{}{"type": "integer", "description": desc}
 }
-
-var toolSpecs []toolSpec
 
 func buildToolsSchema() []toolSpec {
 	return []toolSpec{
@@ -162,14 +165,21 @@ func buildToolsSchema() []toolSpec {
 	}
 }
 
-var toolsTokenEstimate int
+var (
+	toolSpecs          []toolSpec
+	toolsTokenEstimate int
+)
 
 func init() {
 	toolSpecs = buildToolsSchema()
-	toolsTokenEstimate = estimateTokens(mustJSON(toolSpecs))
+	toolsTokenEstimate = filectx.EstimateTokens(MustJSON(toolSpecs))
 }
 
-func mustJSON(v interface{}) string {
+// ToolsTokenEstimate is the estimated token cost of the tool schema.
+func ToolsTokenEstimate() int { return toolsTokenEstimate }
+
+// MustJSON marshals v, returning "" on error.
+func MustJSON(v interface{}) string {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return ""
@@ -177,19 +187,17 @@ func mustJSON(v interface{}) string {
 	return string(b)
 }
 
-// ---------------------------------------------------------------------------
-// Token budget management
-// ---------------------------------------------------------------------------
-
-func messageTokenCount(msg Message) int {
-	total := estimateTokens(msg.contentString())
+// MessageTokenCount estimates the tokens a message occupies.
+func MessageTokenCount(msg Message) int {
+	total := filectx.EstimateTokens(msg.ContentString())
 	if msg.Thinking != "" {
-		total += estimateTokens(msg.Thinking)
+		total += filectx.EstimateTokens(msg.Thinking)
 	}
 	return total
 }
 
-func splitHistory(history []Message) ([]Message, [][]Message) {
+// SplitHistory separates leading system messages from user-started turns.
+func SplitHistory(history []Message) ([]Message, [][]Message) {
 	var systemMsgs []Message
 	i := 0
 	for i < len(history) && history[i].Role == "system" {
@@ -227,47 +235,49 @@ func goalMessage(sessionGoal string) *Message {
 		"explicitly with /goal, you never change it yourself): " + sessionGoal + "\n" +
 		"Keep every step working toward this. If the user's latest message seems to conflict with " +
 		"it, say so rather than silently pursuing something else."
-	m := systemMsg(content)
+	m := SystemMsg(content)
 	return &m
 }
 
-func trimHistoryForContext(history []Message, sessionGoal string) []Message {
-	systemMsgs, turns := splitHistory(history)
+// TrimHistoryForContext keeps only the most recent turns that fit the budget,
+// always preserving system messages and the session goal.
+func TrimHistoryForContext(history []Message, sessionGoal string) []Message {
+	systemMsgs, turns := SplitHistory(history)
 	pinnedSystem := systemMsgs
 	if gm := goalMessage(sessionGoal); gm != nil {
 		pinnedSystem = append(pinnedSystem, *gm)
 	}
 	systemTokens := 0
 	for _, m := range pinnedSystem {
-		systemTokens += messageTokenCount(m)
+		systemTokens += MessageTokenCount(m)
 	}
 	systemTokens += toolsTokenEstimate
 
 	keep := len(turns)
-	if keep > historyKeepTurns {
-		keep = historyKeepTurns
+	if keep > config.HistoryKeepTurns {
+		keep = config.HistoryKeepTurns
 	}
 	kept := turns[len(turns)-keep:]
 	keptTokens := 0
 	for _, t := range kept {
 		for _, m := range t {
-			keptTokens += messageTokenCount(m)
+			keptTokens += MessageTokenCount(m)
 		}
 	}
 
-	for len(kept) > 1 && systemTokens+keptTokens > contextTokenBudget {
+	for len(kept) > 1 && systemTokens+keptTokens > config.ContextTokenBudget {
 		dropped := kept[0]
 		kept = kept[1:]
 		for _, m := range dropped {
-			keptTokens -= messageTokenCount(m)
+			keptTokens -= MessageTokenCount(m)
 		}
 	}
 
 	droppedCount := len(turns) - len(kept)
 	rebuilt := append([]Message{}, pinnedSystem...)
 	if droppedCount > 0 {
-		note := fmt.Sprintf("[context budget: %d earlier turn(s) omitted from this request to stay within ~%d tokens. The full history is still logged locally.]", droppedCount, contextTokenBudget)
-		rebuilt = append(rebuilt, systemMsg(note))
+		note := fmt.Sprintf("[context budget: %d earlier turn(s) omitted from this request to stay within ~%d tokens. The full history is still logged locally.]", droppedCount, config.ContextTokenBudget)
+		rebuilt = append(rebuilt, SystemMsg(note))
 	}
 	for _, t := range kept {
 		rebuilt = append(rebuilt, t...)
@@ -275,19 +285,17 @@ func trimHistoryForContext(history []Message, sessionGoal string) []Message {
 	return rebuilt
 }
 
-// ---------------------------------------------------------------------------
-// Model validation
-// ---------------------------------------------------------------------------
-
-func validateModel() error {
-	if model == "" {
+// ValidateModel checks the configured model exists at the API, exiting on a
+// definitive mismatch.
+func ValidateModel() error {
+	if config.Model == "" {
 		return nil
 	}
 	client := &http.Client{Timeout: 10 * time.Second}
-	url := strings.TrimRight(aiBaseURL, "/") + "/models"
+	url := strings.TrimRight(config.AIBaseURL, "/") + "/models"
 	resp, err := client.Get(url)
 	if err != nil {
-		fmt.Printf("\x1b[33mWarning: could not reach %s/models to validate model — proceeding anyway.\x1b[0m\n", aiBaseURL)
+		fmt.Printf("\x1b[33mWarning: could not reach %s/models to validate model — proceeding anyway.\x1b[0m\n", config.AIBaseURL)
 		return nil
 	}
 	defer resp.Body.Close()
@@ -303,11 +311,11 @@ func validateModel() error {
 		return nil
 	}
 	for _, m := range data.Data {
-		if m.ID == model {
+		if m.ID == config.Model {
 			return nil
 		}
 	}
-	fmt.Printf("\n\x1b[31mModel \"%s\" not found at %s/models.\x1b[0m\n", model, aiBaseURL)
+	fmt.Printf("\n\x1b[31mModel \"%s\" not found at %s/models.\x1b[0m\n", config.Model, config.AIBaseURL)
 	var available []string
 	for _, m := range data.Data {
 		available = append(available, "  "+m.ID)
@@ -315,20 +323,17 @@ func validateModel() error {
 	if len(available) > 0 {
 		fmt.Printf("\x1b[33mAvailable models:\x1b[0m\n%s\n", strings.Join(available, "\n"))
 	}
-	fmt.Printf("\nUpdate \"model\" in %s or set MODEL env var.\n", configPath)
+	fmt.Printf("\nUpdate \"model\" in %s or set MODEL env var.\n", config.Path)
 	os.Exit(1)
 	return nil
 }
 
-// ---------------------------------------------------------------------------
-// LLM call
-// ---------------------------------------------------------------------------
-
-type llmResult struct {
-	message     Message
-	promptCount int
-	evalCount   int
-	doneReason  string
+// Result is the outcome of a single chat completion.
+type Result struct {
+	Message     Message
+	PromptCount int
+	EvalCount   int
+	DoneReason  string
 }
 
 type chatRequest struct {
@@ -361,40 +366,41 @@ type chatResponse struct {
 	DoneReason      string     `json:"done_reason"`
 }
 
-func callLLM(messages []Message) (llmResult, error) {
+// CallLLM sends the conversation to the API and returns the next message.
+func CallLLM(messages []Message) (Result, error) {
 	body := chatRequest{
-		Model:       model,
+		Model:       config.Model,
 		Messages:    messages,
 		Tools:       toolSpecs,
 		Temperature: 0.2,
 	}
-	if numCtx > 0 {
-		body.MaxTokens = numCtx
-		body.Options = &numCtxOpt{NumCtx: numCtx}
+	if config.NumCtx > 0 {
+		body.MaxTokens = config.NumCtx
+		body.Options = &numCtxOpt{NumCtx: config.NumCtx}
 	}
 
 	payload, err := json.Marshal(body)
 	if err != nil {
-		return llmResult{}, err
+		return Result{}, err
 	}
 
-	url := strings.TrimRight(aiBaseURL, "/") + "/chat/completions"
+	url := strings.TrimRight(config.AIBaseURL, "/") + "/chat/completions"
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(payload))
 	if err != nil {
-		return llmResult{}, err
+		return Result{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if key := os.Getenv("AI_API_KEY"); key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := stdctx.WithTimeout(stdctx.Background(), 5*time.Minute)
 	defer cancel()
 	req = req.WithContext(ctx)
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return llmResult{}, err
+		return Result{}, err
 	}
 	defer resp.Body.Close()
 
@@ -413,46 +419,36 @@ func callLLM(messages []Message) (llmResult, error) {
 		if msg == "" {
 			msg = resp.Status
 		}
-		return llmResult{}, fmt.Errorf("API error %d: %s", resp.StatusCode, msg)
+		return Result{}, fmt.Errorf("API error %d: %s", resp.StatusCode, msg)
 	}
 
 	var data chatResponse
 	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
-		return llmResult{}, err
+		return Result{}, err
 	}
 
-	result := llmResult{}
+	result := Result{}
 	if len(data.Choices) > 0 {
-		result.message = data.Choices[0].Message
-		result.doneReason = data.Choices[0].FinishReason
+		result.Message = data.Choices[0].Message
+		result.DoneReason = data.Choices[0].FinishReason
 	} else if data.Message != nil {
-		result.message = *data.Message
-		result.doneReason = data.DoneReason
+		result.Message = *data.Message
+		result.DoneReason = data.DoneReason
 	} else {
-		result.doneReason = data.DoneReason
+		result.DoneReason = data.DoneReason
 	}
 	if data.Usage != nil {
-		result.promptCount = data.Usage.PromptTokens
-		result.evalCount = data.Usage.CompletionTokens
+		result.PromptCount = data.Usage.PromptTokens
+		result.EvalCount = data.Usage.CompletionTokens
 	} else {
-		result.promptCount = data.PromptEvalCount
-		result.evalCount = data.EvalCount
+		result.PromptCount = data.PromptEvalCount
+		result.EvalCount = data.EvalCount
 	}
 	return result, nil
 }
 
-// ---------------------------------------------------------------------------
-// Output truncation
-// ---------------------------------------------------------------------------
-
-func truncate(str string) (string, bool) {
-	if len(str) <= maxOutputChars {
-		return str, false
-	}
-	return str[:maxOutputChars] + fmt.Sprintf("\n...[truncated %d chars]", len(str)-maxOutputChars), true
-}
-
-const baseSystemPrompt = `You are a terminal coding assistant running on a small local model with a
+// BaseSystemPrompt seeds every conversation.
+const BaseSystemPrompt = `You are a terminal coding assistant running on a small local model with a
 limited context window. Take small steps, small reads, small edits, one file at a time.
 
 Your tools: bash_exec, read_file, edit_file, write_file. There is no code search index,

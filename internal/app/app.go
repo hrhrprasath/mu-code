@@ -1,4 +1,5 @@
-package main
+// Package app wires the CLI, the REPL and the session loop together.
+package app
 
 import (
 	"fmt"
@@ -6,7 +7,16 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+
+	"github.com/hrhrprasath/mu-code/internal/agent"
+	"github.com/hrhrprasath/mu-code/internal/config"
+	"github.com/hrhrprasath/mu-code/internal/filectx"
+	"github.com/hrhrprasath/mu-code/internal/llm"
+	"github.com/hrhrprasath/mu-code/internal/ui"
 )
+
+// Version is stamped at build time with -ldflags "-X .../internal/app.Version=vX".
+var Version = "dev"
 
 // ---------------------------------------------------------------------------
 // CLI parsing
@@ -97,7 +107,7 @@ Example config.json:
 
 All fields are optional. Env vars (MODEL, AI_BASE_URL, AUTO_APPROVE, etc.)
 override the config file when set.
-`, configPath)
+`, config.Path)
 }
 
 // ---------------------------------------------------------------------------
@@ -106,16 +116,16 @@ override the config file when set.
 
 func normalizeGoal(raw string) (string, bool) {
 	trimmed := strings.TrimSpace(raw)
-	if len(trimmed) <= maxGoalChars {
+	if len(trimmed) <= config.MaxGoalChars {
 		return trimmed, false
 	}
-	return trimmed[:maxGoalChars], true
+	return trimmed[:config.MaxGoalChars], true
 }
 
 func promptForInitialGoal() (string, error) {
 	for {
 		fmt.Printf("What is the goal for this session? (short, one or two sentences)\n\x1b[32m>\x1b[0m ")
-		ans, err := readLine()
+		ans, err := ui.ReadLine()
 		if err != nil {
 			return "", err
 		}
@@ -125,7 +135,7 @@ func promptForInitialGoal() (string, error) {
 			continue
 		}
 		if truncated {
-			fmt.Printf("(goal truncated to %d chars to keep it cheap in every request)\n", maxGoalChars)
+			fmt.Printf("(goal truncated to %d chars to keep it cheap in every request)\n", config.MaxGoalChars)
 		}
 		return goal, nil
 	}
@@ -171,58 +181,58 @@ func printResumeCommand(goal string) {
 // Entry point
 // ---------------------------------------------------------------------------
 
-func main() {
-	initPaths()
+// Run starts μ-code and blocks until the session ends.
+func Run() {
+	config.InitPaths()
 	opts := parseArgs(os.Args[1:])
 	if opts.help {
 		printHelp()
 		return
 	}
 	if opts.version {
-		fmt.Printf("μ-code v%s\n", version)
+		fmt.Printf("μ-code v%s\n", Version)
 		return
 	}
 
-	cfg := loadConfig()
-	applyConfig(cfg)
-	applyEnvOverrides()
+	config.Apply(config.Load())
+	config.ApplyEnvOverrides()
 
 	if opts.think {
-		think = true
+		config.Think = true
 	}
 
-	if model == "" {
+	if config.Model == "" {
 		fmt.Printf("\x1b[31mNo model configured.\x1b[0m\n")
-		fmt.Printf("Create \x1b[33m%s\x1b[0m with:\n", configPath)
+		fmt.Printf("Create \x1b[33m%s\x1b[0m with:\n", config.Path)
 		fmt.Printf("  { \"model\": \"llama3.2:3b\" }\n")
 		fmt.Printf("Or set the \x1b[33mMODEL\x1b[0m env var.\n")
 		os.Exit(1)
 	}
 
-	validateModel()
+	llm.ValidateModel()
 
-	history := []Message{systemMsg(baseSystemPrompt)}
+	history := []llm.Message{llm.SystemMsg(llm.BaseSystemPrompt)}
 
 	for _, filePath := range opts.files {
-		result := loadFileForContext(filePath)
-		msg := fileContextMessage(result)
-		history = append(history, systemMsg(msg))
+		result := filectx.LoadFileForContext(filePath)
+		msg := filectx.Message(result)
+		history = append(history, llm.SystemMsg(msg))
 
-		switch result.kind {
+		switch result.Kind {
 		case "content":
-			fmt.Printf("\x1b[2mloaded %s (%d lines, ~%d tokens)\x1b[0m\n", filePath, result.lineCount, result.estimatedTokens)
+			fmt.Printf("\x1b[2mloaded %s (%d lines, ~%d tokens)\x1b[0m\n", filePath, result.LineCount, result.EstimatedTokens)
 		case "metadata":
-			fmt.Printf("\x1b[33mskipped full content of %s: %s\x1b[0m\n", filePath, result.reason)
+			fmt.Printf("\x1b[33mskipped full content of %s: %s\x1b[0m\n", filePath, result.Reason)
 		default:
 			fmt.Printf("\x1b[31m%s\x1b[0m\n", msg)
 		}
 	}
 
 	var optsLine []string
-	if autoApprove {
+	if config.AutoApprove {
 		optsLine = append(optsLine, "auto-approve")
 	}
-	if think {
+	if config.Think {
 		optsLine = append(optsLine, "think")
 	}
 	extra := ""
@@ -230,12 +240,12 @@ func main() {
 		extra = " (" + strings.Join(optsLine, ", ") + ")"
 	}
 	fmt.Printf("\x1b[36m━━━━━━━━━━━━━━━━━━━━━━━━━━━ μ-code ━━━━━━━━━━━━━━━━━━━━━━━━━━━\x1b[0m\n")
-	fmt.Printf("\x1b[2mv%s — %s — %s%s\x1b[0m\n", version, model, aiBaseURL, extra)
+	fmt.Printf("\x1b[2mv%s — %s — %s%s\x1b[0m\n", Version, config.Model, config.AIBaseURL, extra)
 	fmt.Printf("\x1b[2m/goal · /exit · or just type your request · \x1b[0m\x1b[2m```\x1b[0m\x1b[2m for multi-line input\x1b[0m\n")
 	fmt.Printf("\x1b[32m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\x1b[0m\n")
 
-	s := session{goal: opts.goal}
-	if s.goal == "" {
+	s := agent.Session{Goal: opts.goal}
+	if s.Goal == "" {
 		goal, err := promptForInitialGoal()
 		if err != nil {
 			if err == io.EOF {
@@ -243,22 +253,22 @@ func main() {
 				printResumeCommand("")
 				return
 			}
-			fmt.Printf("\n\x1b[31m[error] %s\x1b[0m\n\n", sliceStart(err.Error(), 200))
+			fmt.Printf("\n\x1b[31m[error] %s\x1b[0m\n\n", ui.SliceStart(err.Error(), 200))
 			return
 		}
-		s.goal = goal
+		s.Goal = goal
 	}
-	fmt.Printf("\x1b[2mgoal:\x1b[0m %s\n\n", s.goal)
+	fmt.Printf("\x1b[2mgoal:\x1b[0m %s\n\n", s.Goal)
 
 	if opts.prompt != "" {
-		history = append(history, strMsg(opts.prompt))
-		reply, err := agentTurn(&history, s)
+		history = append(history, llm.StrMsg(opts.prompt))
+		reply, err := agent.Turn(&history, s)
 		if err != nil {
-			fmt.Printf("\n\x1b[31m[error] %s\x1b[0m\n\n", sliceStart(err.Error(), 200))
+			fmt.Printf("\n\x1b[31m[error] %s\x1b[0m\n\n", ui.SliceStart(err.Error(), 200))
 		} else {
-			fmt.Printf("\n%s %s\n\n", promptAssistant, reply)
+			fmt.Printf("\n%s %s\n\n", ui.PromptAssistant, reply)
 		}
-		printResumeCommand(s.goal)
+		printResumeCommand(s.Goal)
 		return
 	}
 
@@ -267,7 +277,7 @@ func main() {
 	go func() {
 		<-sigCh
 		fmt.Println()
-		printResumeCommand(s.goal)
+		printResumeCommand(s.Goal)
 		os.Exit(0)
 	}()
 
@@ -275,21 +285,21 @@ func main() {
 
 	for {
 		if multiLine != nil {
-			fmt.Printf("%s··· %s", ansi.dim, ansi.reset)
+			fmt.Printf("%s··· %s", ui.Dim, ui.Reset)
 		} else {
-			fmt.Print(promptUser)
+			fmt.Print(ui.PromptUser)
 		}
 
-		line, err := readLine()
+		line, err := ui.ReadLine()
 		if err != nil {
 			fmt.Println()
-			printResumeCommand(s.goal)
+			printResumeCommand(s.Goal)
 			return
 		}
 		trimmed := strings.TrimSpace(line)
 
 		if trimmed == "/exit" || trimmed == "/quit" {
-			printResumeCommand(s.goal)
+			printResumeCommand(s.Goal)
 			return
 		}
 
@@ -326,29 +336,29 @@ type multiLineState struct {
 	lang  string
 }
 
-func handleLine(text string, s *session) {
+func handleLine(text string, s *agent.Session) {
 	if text == "/debug" {
-		trimmedHistory := trimHistoryForContext(currentHistory(), s.goal)
+		trimmedHistory := llm.TrimHistoryForContext(currentHistory(), s.Goal)
 		sysTokens := 0
 		turnTokens := 0
 		for _, m := range trimmedHistory {
 			if m.Role == "system" {
-				sysTokens += messageTokenCount(m)
+				sysTokens += llm.MessageTokenCount(m)
 			} else {
-				turnTokens += messageTokenCount(m)
+				turnTokens += llm.MessageTokenCount(m)
 			}
 		}
-		total := sysTokens + toolsTokenEstimate + turnTokens
-		fmt.Printf("model: %s\n", model)
-		fmt.Printf("api: %s\n", aiBaseURL)
-		if numCtx > 0 {
-			fmt.Printf("NUM_CTX: %d\n", numCtx)
+		total := sysTokens + llm.ToolsTokenEstimate() + turnTokens
+		fmt.Printf("model: %s\n", config.Model)
+		fmt.Printf("api: %s\n", config.AIBaseURL)
+		if config.NumCtx > 0 {
+			fmt.Printf("NUM_CTX: %d\n", config.NumCtx)
 		} else {
 			fmt.Println("NUM_CTX: (not set — using API default, which may be as low as 2048-4096)")
 		}
-		fmt.Printf("estimated tokens — system+goal: %d, tool schema: %d, kept history: %d\n", sysTokens, toolsTokenEstimate, turnTokens)
-		fmt.Printf("estimated total prompt tokens: %d  (budget target CONTEXT_TOKEN_BUDGET: %d)\n", total, contextTokenBudget)
-		if numCtx == 0 {
+		fmt.Printf("estimated tokens — system+goal: %d, tool schema: %d, kept history: %d\n", sysTokens, llm.ToolsTokenEstimate(), turnTokens)
+		fmt.Printf("estimated total prompt tokens: %d  (budget target CONTEXT_TOKEN_BUDGET: %d)\n", total, config.ContextTokenBudget)
+		if config.NumCtx == 0 {
 			fmt.Println("note: NUM_CTX is unset, so the API is using its own default context window, which may be")
 			fmt.Println("      smaller than the estimate above — if responses come back empty, set NUM_CTX explicitly.")
 		}
@@ -356,7 +366,7 @@ func handleLine(text string, s *session) {
 	}
 
 	if text == "/goal" {
-		fmt.Printf("current goal: %q\n", s.goal)
+		fmt.Printf("current goal: %q\n", s.Goal)
 		return
 	}
 	if strings.HasPrefix(text, "/goal ") {
@@ -364,10 +374,10 @@ func handleLine(text string, s *session) {
 		if goal == "" {
 			fmt.Println("(goal cannot be empty — it was left unchanged)")
 		} else {
-			s.goal = goal
-			msg := fmt.Sprintf("goal updated: %q", s.goal)
+			s.Goal = goal
+			msg := fmt.Sprintf("goal updated: %q", s.Goal)
 			if truncated {
-				msg += fmt.Sprintf(" (truncated to %d chars)", maxGoalChars)
+				msg += fmt.Sprintf(" (truncated to %d chars)", config.MaxGoalChars)
 			}
 			fmt.Println(msg)
 		}
@@ -386,17 +396,17 @@ func handleLine(text string, s *session) {
 	}
 
 	sessionHistory := &interactiveHistory
-	*sessionHistory = append(*sessionHistory, strMsg(outgoing))
-	reply, err := agentTurn(sessionHistory, *s)
+	*sessionHistory = append(*sessionHistory, llm.StrMsg(outgoing))
+	reply, err := agent.Turn(sessionHistory, *s)
 	if err != nil {
-		fmt.Printf("\n\x1b[31m[error] %s\x1b[0m\n\n", sliceStart(err.Error(), 200))
+		fmt.Printf("\n\x1b[31m[error] %s\x1b[0m\n\n", ui.SliceStart(err.Error(), 200))
 	} else {
-		fmt.Printf("\n%s %s\n\n", promptAssistant, reply)
+		fmt.Printf("\n%s %s\n\n", ui.PromptAssistant, reply)
 	}
 }
 
-var interactiveHistory []Message
+var interactiveHistory []llm.Message
 
-func currentHistory() []Message {
+func currentHistory() []llm.Message {
 	return interactiveHistory
 }

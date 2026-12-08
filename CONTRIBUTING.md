@@ -1,6 +1,6 @@
 # Contributing to μ-code
 
-Thanks for your interest! μ-code is early beta and contributions are welcome.
+Thanks for your interest! μ-code is stable (v1.0) and contributions are welcome.
 
 ## Bugs & feature requests
 
@@ -15,14 +15,14 @@ Open an issue at https://github.com/hrhrprasath/mu-code/issues
 
 ## Development
 
-μ-code is a Go module (`go.mod`) with all code in `package main` at the repo root —
-`main.go` (CLI + REPL), `agent.go` (agent loop), `llm.go` (API + context budget),
-`tools.go` (tool implementations), `diff.go` (diff previews), `config.go`, `context.go`.
+μ-code is a Go module (`go.mod`) with a conventional layout: `cmd/mu` is the
+entrypoint and every concern lives in its own package under `internal/`
+(`app`, `agent`, `llm`, `tools`, `diff`, `filectx`, `config`, `ui`).
 
 ```bash
-go build -o mu .        # build for your platform
-./mu --help             # smoke-test
-go test ./...           # run unit tests
+go build -o mu ./cmd/mu  # build for your platform
+./mu --help              # smoke-test
+go test ./...            # run unit tests
 ```
 
 ## Release pipeline

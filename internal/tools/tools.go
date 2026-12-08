@@ -1,29 +1,56 @@
-package main
+// Package tools implements the four tools exposed to the model: read_file,
+// write_file, edit_file and bash_exec, plus their schemas' argument helpers and
+// approval previews.
+package tools
 
 import (
-	"context"
+	stdctx "context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/hrhrprasath/mu-code/internal/config"
+	"github.com/hrhrprasath/mu-code/internal/diff"
+	"github.com/hrhrprasath/mu-code/internal/filectx"
 )
 
-// ---------------------------------------------------------------------------
-// Tool implementations
-// ---------------------------------------------------------------------------
+const (
+	bashTimeoutMS  = 30000
+	maxBufferBytes = 10 * 1024 * 1024
+)
 
-func strArg(args map[string]interface{}, key string) string {
+// Impls maps a tool name to its implementation.
+var Impls = map[string]func(map[string]interface{}) map[string]interface{}{
+	"bash_exec":  BashExec,
+	"read_file":  ReadFile,
+	"write_file": WriteFile,
+	"edit_file":  EditFile,
+}
+
+// Dangerous marks tools that mutate state and require approval.
+var Dangerous = map[string]bool{
+	"bash_exec":  true,
+	"write_file": true,
+	"edit_file":  true,
+}
+
+// StrArg reads a string argument.
+func StrArg(args map[string]interface{}, key string) string {
 	if s, ok := args[key].(string); ok {
 		return s
 	}
 	return ""
 }
 
-func intArg(args map[string]interface{}, key string) (int, bool) {
+// IntArg reads an integer argument (JSON numbers arrive as float64).
+func IntArg(args map[string]interface{}, key string) (int, bool) {
 	switch v := args[key].(type) {
 	case float64:
 		return int(v), true
@@ -34,8 +61,17 @@ func intArg(args map[string]interface{}, key string) (int, bool) {
 	}
 }
 
-func toolReadFile(args map[string]interface{}) map[string]interface{} {
-	filePath := strArg(args, "path")
+// Truncate caps tool output at the configured character limit.
+func Truncate(str string) (string, bool) {
+	if len(str) <= config.MaxOutputChars {
+		return str, false
+	}
+	return str[:config.MaxOutputChars] + fmt.Sprintf("\n...[truncated %d chars]", len(str)-config.MaxOutputChars), true
+}
+
+// ReadFile returns a file's contents with 1-indexed line numbers.
+func ReadFile(args map[string]interface{}) map[string]interface{} {
+	filePath := StrArg(args, "path")
 	if filePath == "" {
 		return map[string]interface{}{"error": "path is required"}
 	}
@@ -50,10 +86,10 @@ func toolReadFile(args map[string]interface{}) map[string]interface{} {
 		return map[string]interface{}{"error": filePath + " is a directory, not a file"}
 	}
 
-	binary, ext := classifyFile(filePath)
+	binary, ext := filectx.ClassifyFile(filePath)
 	if binary {
 		return map[string]interface{}{
-			"error": filePath + " looks like a binary file (extension " + extOrNone(ext) + "); not readable as text",
+			"error": filePath + " looks like a binary file (extension " + filectx.ExtOrNone(ext) + "); not readable as text",
 		}
 	}
 
@@ -65,8 +101,8 @@ func toolReadFile(args map[string]interface{}) map[string]interface{} {
 	lines := strings.Split(content, "\n")
 	totalLines := len(lines)
 
-	startLine, hasStart := intArg(args, "start_line")
-	endLine, hasEnd := intArg(args, "end_line")
+	startLine, hasStart := IntArg(args, "start_line")
+	endLine, hasEnd := IntArg(args, "end_line")
 
 	var from, to int
 	var slice []string
@@ -102,21 +138,21 @@ func toolReadFile(args map[string]interface{}) map[string]interface{} {
 	numbered := strings.TrimSuffix(sb.String(), "\n")
 	var truncated bool
 	text := numbered
-	if len(text) > maxOutputChars {
-		text, truncated = truncate(text)
+	if len(text) > config.MaxOutputChars {
+		text, truncated = Truncate(text)
 	}
 
-	result := map[string]interface{}{
+	return map[string]interface{}{
 		"content":     text,
 		"total_lines": totalLines,
 		"range":       []int{from, to},
 		"truncated":   truncated,
 	}
-	return result
 }
 
-func toolWriteFile(args map[string]interface{}) map[string]interface{} {
-	filePath := strArg(args, "path")
+// WriteFile overwrites or appends to a file, creating parent directories.
+func WriteFile(args map[string]interface{}) map[string]interface{} {
+	filePath := StrArg(args, "path")
 	if filePath == "" {
 		return map[string]interface{}{"error": "path is required"}
 	}
@@ -124,7 +160,7 @@ func toolWriteFile(args map[string]interface{}) map[string]interface{} {
 	if !ok {
 		return map[string]interface{}{"error": "content (string) is required"}
 	}
-	mode := strArg(args, "mode")
+	mode := StrArg(args, "mode")
 	if mode == "" {
 		mode = "overwrite"
 	}
@@ -160,13 +196,14 @@ func toolWriteFile(args map[string]interface{}) map[string]interface{} {
 	}
 }
 
-func toolEditFile(args map[string]interface{}) map[string]interface{} {
-	filePath := strArg(args, "path")
+// EditFile replaces lines start_line..end_line with new_str.
+func EditFile(args map[string]interface{}) map[string]interface{} {
+	filePath := StrArg(args, "path")
 	if filePath == "" {
 		return map[string]interface{}{"error": "path is required"}
 	}
-	startLine, hasStart := intArg(args, "start_line")
-	endLine, hasEnd := intArg(args, "end_line")
+	startLine, hasStart := IntArg(args, "start_line")
+	endLine, hasEnd := IntArg(args, "end_line")
 	if !hasStart || !hasEnd {
 		return map[string]interface{}{"error": "start_line and end_line (integers) are required"}
 	}
@@ -218,17 +255,18 @@ func bashShell() []string {
 	return []string{"/bin/bash", "-c"}
 }
 
-func toolBashExec(args map[string]interface{}) map[string]interface{} {
-	command := strArg(args, "command")
+// BashExec runs a shell command with a timeout.
+func BashExec(args map[string]interface{}) map[string]interface{} {
+	command := StrArg(args, "command")
 	if command == "" {
 		return map[string]interface{}{"error": "command is required"}
 	}
-	cwd := strArg(args, "cwd")
+	cwd := StrArg(args, "cwd")
 	if cwd == "" {
 		cwd = "."
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), bashTimeoutMS*time.Millisecond)
+	ctx, cancel := stdctx.WithTimeout(stdctx.Background(), bashTimeoutMS*time.Millisecond)
 	defer cancel()
 
 	shell := bashShell()
@@ -251,13 +289,13 @@ func toolBashExec(args map[string]interface{}) map[string]interface{} {
 					signal = ws.Signal().String()
 				}
 			}
-		} else if ctx.Err() == context.DeadlineExceeded {
+		} else if ctx.Err() == stdctx.DeadlineExceeded {
 			exitCode = -1
 		} else {
 			exitCode = -1
 		}
-		stdoutText, _ := truncate(capBuffer(stdout.String()))
-		stderrText, _ := truncate(capBuffer(stderr.String()))
+		stdoutText, _ := Truncate(capBuffer(stdout.String()))
+		stderrText, _ := Truncate(capBuffer(stderr.String()))
 		result := map[string]interface{}{
 			"error":     true,
 			"stdout":    stdoutText,
@@ -270,7 +308,7 @@ func toolBashExec(args map[string]interface{}) map[string]interface{} {
 		return result
 	}
 
-	stdoutText, truncated := truncate(capBuffer(stdout.String()))
+	stdoutText, truncated := Truncate(capBuffer(stdout.String()))
 	return map[string]interface{}{
 		"stdout":    stdoutText,
 		"truncated": truncated,
@@ -285,15 +323,58 @@ func capBuffer(s string) string {
 	return s
 }
 
-var toolImpls = map[string]func(map[string]interface{}) map[string]interface{}{
-	"bash_exec":  toolBashExec,
-	"read_file":  toolReadFile,
-	"write_file": toolWriteFile,
-	"edit_file":  toolEditFile,
+// PreviewArgs renders the approval prompt for a tool call.
+func PreviewArgs(name string, args map[string]interface{}) string {
+	switch name {
+	case "bash_exec":
+		cmd := StrArg(args, "command")
+		if cwd := StrArg(args, "cwd"); cwd != "" {
+			return "$ " + cmd + "  (cwd: " + cwd + ")"
+		}
+		return "$ " + cmd
+
+	case "write_file":
+		filePath := StrArg(args, "path")
+		if filePath == "" {
+			return "[ERROR: write_file called without a \"path\" argument — include a \"path\" key with the file path]"
+		}
+		content, _ := args["content"].(string)
+		mode := StrArg(args, "mode")
+		diffText, isNew, appendMode := diff.BuildWrite(filePath, content, mode)
+		var header string
+		if appendMode {
+			header = "append to " + filePath
+		} else if isNew {
+			header = "create new file " + filePath
+		} else {
+			header = "overwrite " + filePath
+		}
+		return header + "\n" + diff.Cap(diffText)
+
+	case "edit_file":
+		filePath := StrArg(args, "path")
+		if filePath == "" {
+			return "[ERROR: edit_file called without a \"path\" argument]"
+		}
+		startLine, hasStart := IntArg(args, "start_line")
+		endLine, hasEnd := IntArg(args, "end_line")
+		if !hasStart || !hasEnd {
+			return "[ERROR: edit_file requires numeric \"start_line\" and \"end_line\"]"
+		}
+		newStr, _ := args["new_str"].(string)
+		diffText := diff.BuildEdit(filePath, startLine, endLine, newStr)
+		header := "edit " + filePath + " (lines " + strconv.Itoa(startLine) + "-" + strconv.Itoa(endLine) + ")"
+		return header + "\n" + diff.Cap(diffText)
+
+	default:
+		return mustJSON(args)
+	}
 }
 
-var dangerousTools = map[string]bool{
-	"bash_exec":  true,
-	"write_file": true,
-	"edit_file":  true,
+func mustJSON(v interface{}) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
