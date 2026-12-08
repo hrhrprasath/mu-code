@@ -66,6 +66,7 @@ check_prereqs() {
 build_mu() {
   local version
   version="$(git -C "$REPO_ROOT" describe --tags --always --dirty 2>/dev/null || echo dev)"
+  version="${version#v}"   # avoid a doubled "vv" prefix in the banner
   mkdir -p "$BIN_DIR"
   info "building mu ($version) from $REPO_ROOT ..."
   ( cd "$REPO_ROOT" && CGO_ENABLED=0 go build -trimpath \

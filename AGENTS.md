@@ -172,4 +172,4 @@ meant to be committed.
 
 ## Git History
 
-Active development. The `main` branch holds the pre-Go "beta" Node version; the Go rewrite lives on `go-rewrite` (to be merged to `main`).
+`v1.0.0` is the first stable Go release. The `main` branch holds the Go implementation; the pre-Go "beta" Node version lives in history before `v1.0.0`.
