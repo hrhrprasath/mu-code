@@ -1,6 +1,6 @@
 # mu-code Delegation — Benchmark Results
 
-Regenerated: **2026-12-08 17:06 UTC** · architect: `opencode/deepseek-v4.1-flash-free` · mu-code: `v0.1.0-beta.1-1-gb1bd4ad-dirty`
+Regenerated: **2026-12-08 18:00 UTC** · architect: `opencode/deepseek-v4.1-flash-free` · mu-code: `1.0.0`
 
 Each scenario runs the **same MiniKV implementation task** through the architect + worker pattern: headless opencode acts as the architect (plans, delegates, verifies — never writes code), and **mu-code** executes every file operation using a local Ollama model. A fixed pytest suite is seeded before each run, so the pass/fail count is directly comparable.
 

@@ -216,15 +216,16 @@ Workflow:
 
     <section>
       <h2>Validated in Action</h2>
-      <p class="desc">Architect + worker benchmarked on the same MiniKV task with three local models — <span class="green">19/19 pytest tests pass</span>, <span class="green">0 lines written by the architect</span>.</p>
+      <p class="desc">Architect + worker benchmarked on the same MiniKV task with four local models on the v1.0.0 Go build — <span class="green">21/21 pytest tests pass</span> in every run, <span class="green">0 lines written by the architect</span>.</p>
       <div class="term" style="max-width: 760px;">
         <table>
-          <tr><td><a href="test_reports/mu_delegation_test_report_ornith.md" style="color:var(--green); text-decoration:none;">ornith:9b</a></td><td>18m 24s &middot; 2 bugs &middot; ~50–65% token savings</td></tr>
-          <tr><td><a href="test_reports/mu_delegation_test_report_gemma4.md" style="color:var(--green); text-decoration:none;">gemma4:12b-mlx</a></td><td>≈48 min &middot; 0 bugs, clean 1st pass &middot; ~50–60%</td></tr>
-          <tr><td><a href="test_reports/mu_delegation_test_report_granite4.md" style="color:var(--green); text-decoration:none;">granite4.1:3b</a></td><td>≈20 min &middot; 3 bugs &middot; ~55–65% pure / ~35–50% realized</td></tr>
+          <tr><td><a href="test_reports/results/ornith-9b.md" style="color:var(--green); text-decoration:none;">ornith:9b</a></td><td>5m 38s &middot; 21/21 &middot; 0 repairs</td></tr>
+          <tr><td><a href="test_reports/results/gemma4-12b.md" style="color:var(--green); text-decoration:none;">gemma4:12b-mlx</a></td><td>15m 22s &middot; 21/21 &middot; 200 lines</td></tr>
+          <tr><td><a href="test_reports/results/granite4.2-3b.md" style="color:var(--green); text-decoration:none;">granite4.2:3b</a></td><td>7m 43s &middot; 21/21 &middot; 1 repair</td></tr>
+          <tr><td><a href="test_reports/results/qwen3.5-9b.md" style="color:var(--green); text-decoration:none;">qwen3.5:9b-mlx</a></td><td>50m 10s &middot; 21/21 &middot; correct</td></tr>
         </table>
       </div>
-      <p class="desc" style="margin-top: 1rem;">Bigger models write cleaner code, but slower. μ-code offloads ~50–65% of billed main-context tokens — 100% locally.</p>
+      <p class="desc" style="margin-top: 1rem;">Same frozen test suite, same task. μ-code executes every file operation locally; the architect only plans and verifies.</p>
     </section>
 
     <hr>
