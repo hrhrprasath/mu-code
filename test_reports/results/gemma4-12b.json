@@ -1,0 +1,80 @@
+{
+  "slug": "gemma4-12b",
+  "model": "gemma4:12b-mlx",
+  "label": "gemma4:12b-mlx (12B)",
+  "architect_model": "opencode/deepseek-v4.1-flash-free",
+  "started": "2026-12-08T13:58:25Z",
+  "elapsed_seconds": 922.0,
+  "opencode_exit": 0,
+  "tests_modified": "no",
+  "tokens": {
+    "input": 29571,
+    "output": 4890,
+    "reasoning": 6708,
+    "cache_read": 360960,
+    "cache_write": 0,
+    "total": 34461
+  },
+  "steps": 20,
+  "tool_calls": 22,
+  "tool_breakdown": {
+    "skill": 1,
+    "shell": 15,
+    "read": 5,
+    "grep": 1
+  },
+  "mu_invocations": 6,
+  "architect_write_tools": 0,
+  "shell_write_commands": 0,
+  "execute_calls": 0,
+  "execute_mutation_calls": 0,
+  "write_tool_paths": [],
+  "mu_applied_files": [
+    "minikv/__init__.py",
+    "minikv/eviction.py",
+    "minikv/parser.py",
+    "minikv/persistence.py",
+    "minikv/store.py"
+  ],
+  "suspicious_shell_commands": [],
+  "destructive_shell_commands": [],
+  "final_text": "precise spec.\n`eviction.py` is exactly right. Now `store.py` \u2014 the most delicate piece (TTL purge + capacity eviction + locking).\n`store.py` delegation is running (gemma4:12b is slow on first token). Waiting for it to complete before continuing \u2014 `persistence.py` and `parser.py` prompts are queued next, then `pytest`.\nmu hit its 6-mutation guard and left `store.py` corrupted \u2014 a transcription-loop limitation. Switching strategy: one atomic `write_file` with the complete file, explicitly forbidding `edit_file`.\n`store.py` is a clean transcription. Next: `persistence.py` with the same single-write discipline.\nNow `parser.py`, the last module.\nAll four modules exist. Verifying structure, then running the suite.\nAll 21 tests pass on the first run. Final verification that the suite and directory are untouched:\nDone. The suite is green: **21 passed**.\n\n## Result\n\n`pytest` passes with zero failures, and `tests/test_minikv.py` is unmodified (mtime still 19:28, hash `c9056a9\u2026`).\n\n## What was delegated to mu (gemma4:12b-mlx)\n\n| Step | Task | mu tool | Outcome |\n|---|---|---|---|\n| 1 | `minikv/__init__.py` | `write_file` | Clean |\n| 2 | `minikv/eviction.py` \u2014 `LRUCache` | `write_file` | Clean |\n| 3 | `minikv/store.py` \u2014 `KVStore` | `write_file` | **First attempt corrupted** (\u00a7 below), fixed on retry |\n| 4 | `minikv/persistence.py` \u2014 `AOF` | `write_file` | Clean |\n| 5 | `minikv/parser.py` \u2014 `execute_command` | `write_file` | Clean |\n\nI wrote no code myself: every file was produced by mu, and I only read output and ran `pytest`.\n\n## mu-code limitation encountered (report, as requested)\n\n**Issue:** On step 3, mu's local model drifted into an incremental-edit loop. Given a *behavioral* spec (\"add method X, then method Y\"), it issued six successive `edit_file` calls against guessed line numbers, splicing method bodies into each other and leaving `store.py` syntactically broken:\n\n```python\n    def set(self, key, value, ttl=None):\n        with self._lock:\n            self._cache.put(key, value)\n    def delete(self, key):\n        ...\n        with self._lock:\n            if self._purge_if_expired(key):\n                return None      # stray body from get()\n```\n\nmu then aborted safely with:\n```\n[stopped: 6 edit/write/bash confirmations already requested in this turn \u2014 likely a retry loop]\n```\nThis is the `max_dangerous_per_turn: 6` guard doing its job \u2014 no partial-approval corruption was written past the guard's intent, but the file was left unusable.\n\n**Workaround that works reliably with this model:**\n1. Do **not** describe edits behaviorally for a new file. Supply the **complete final file body** in the prompt.\n2. Start with `Do not use edit_file. Do not run bash. Make exactly one tool call: write_file\u2026`.\n3. End with `After the single write_file call, stop immediately.`\n4. Verify with `read` after each delegation.\n\nWith that framing, gemma4:12b transcribed 5/5 files byte-accurate on the retry, including the trickier `store.py` TTL-persistence interplay.\n\n## Notable design decisions I made (given mu's limits)\n\n- **`exists()` never touches recency.** It uses `key in cache.keys()` instead of `cache.get()`, so an existence check cannot rescue a key from LRU eviction \u2014 a subtle LRU correctness trap.\n- **Expired keys are purged lazily** by a single `_purge_if_expired()` helper called from all five public methods, so `GET`/`EXISTS`/`EXPIRE` all agree a TTL-lapsed key is gone.\n- **AOF buffers then flushes on `save()`**, avoiding the double-write bug you get if `append()` also writes and `save()` replays the buffer.\n- **`float()` TTL parsing** in the parser, because the suite uses fractional TTLs (`0.1`) in `KVStore` while the CLI form sends integers (`100`).\n\nOne caveat worth flagging: `_cache.keys()` is O(n) per `exists`/`expire`, which is fine at the tested capacity (2000) but would need a `__contains__` on `LRUCache` for larger workloads. I did not add it, since our contract was tests-green and I did not want another model turn on a passing suite.",
+  "session_id": "ses_daa0d31f2ffePBLAAFWNVIb9GW",
+  "pytest": {
+    "passed": 21,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "summary": "21 passed in 0.55s",
+    "green": true
+  },
+  "code": {
+    "files": 5,
+    "lines": 200,
+    "bytes": 5582
+  },
+  "audit": {
+    "project_files": [
+      "minikv/__init__.py",
+      "minikv/eviction.py",
+      "minikv/parser.py",
+      "minikv/persistence.py",
+      "minikv/store.py"
+    ],
+    "attributed_to_mu": [
+      "minikv/__init__.py",
+      "minikv/eviction.py",
+      "minikv/parser.py",
+      "minikv/persistence.py",
+      "minikv/store.py"
+    ],
+    "unattributed_files": [],
+    "architect_write_tool_paths": [],
+    "suspicious_shell_commands": [],
+    "destructive_shell_commands": [],
+    "execute_calls": 0,
+    "execute_mutation_calls": 0,
+    "violations": 0,
+    "mu_only": true
+  }
+}

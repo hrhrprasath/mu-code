@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta property="og:title" content="μ-code — Micro Coding Agent for Local LLMs">
-  <meta property="og:description" content="Single-file Node.js CLI for atomic LLM-driven edits. Run standalone or as a delegated sub-agent — architect + worker pattern with Agent Skills.">
+  <meta property="og:description" content="Single native Go binary for atomic LLM-driven edits. Run standalone or as a delegated sub-agent — architect + worker pattern with Agent Skills.">
   <meta name="twitter:card" content="summary">
   <title>μ-code — Micro Coding Agent for Local LLMs</title>
   <style>
@@ -44,7 +44,7 @@
     h2 { color: var(--green); text-align: center; font-size: 1.3rem; margin-bottom: 1.5rem; }
     .desc { text-align: center; color: var(--muted); margin-bottom: 1.5rem; font-size: 0.9rem; }
     .lead { text-align: center; color: var(--muted); max-width: 740px; margin: 0 auto 1.25rem; font-size: 0.9rem; line-height: 1.7; }
-    .beta { display: inline-block; margin-top: 1.1rem; padding: 0.4rem 1rem; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); font-size: 0.8rem; }
+    .notice { display: inline-block; margin-top: 1.1rem; padding: 0.4rem 1rem; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); font-size: 0.8rem; }
 
     .grid { display: grid; gap: 1rem; }
     .g4 { grid-template-columns: repeat(4, 1fr); }
@@ -109,8 +109,8 @@
     <section class="hero">
       <h1>μ-code</h1>
       <p class="sub">Micro Coding Agent for Local LLMs</p>
-      <p class="links">Single-file Node.js CLI &bull; Zero dependencies &bull; <a href="https://github.com/hrhrprasath/mu-code">GitHub →</a></p>
-      <p class="beta">⚠ Beta — In active early development. The tool interface is stable, but CLI options and config flags may refine before v1.0.</p>
+      <p class="links">Single native Go binary &bull; Zero dependencies &bull; <a href="https://github.com/hrhrprasath/mu-code">GitHub →</a></p>
+      <p class="notice">✔ Stable v1.0.0 — CLI, tool contract, and config schema are stable and follow semantic versioning.</p>
     </section>
 
     <section>
@@ -132,7 +132,7 @@
         </div>
         <div class="card">
           <h3>Zero Dependencies</h3>
-          <p>Only Node.js core — no npm, no binaries beyond ripgrep. Runs anywhere Node 18+ does.</p>
+          <p>Only Go stdlib — no runtime, no dependencies beyond ripgrep. Runs anywhere the native binary runs.</p>
         </div>
         <div class="card">
           <h3>Future-Proof</h3>
@@ -201,8 +201,8 @@
   VS Code/Copilot · Cursor · Windsurf
 
   <span class="dim">git clone https://github.com/hrhrprasath/mu-code.git
-  cd mu-code
-  ./install.sh</span>
+  cd mu
+  ./scripts/install.sh</span>
 
 Workflow:
   1. Host AI reasons — searches, plans, finds line numbers
@@ -216,15 +216,16 @@ Workflow:
 
     <section>
       <h2>Validated in Action</h2>
-      <p class="desc">Architect + worker benchmarked on the same MiniKV task with three local models — <span class="green">19/19 pytest tests pass</span>, <span class="green">0 lines written by the architect</span>.</p>
+      <p class="desc">Architect + worker benchmarked on the same MiniKV task with four local models on the v1.0.0 Go build — <span class="green">21/21 pytest tests pass</span> in every run, <span class="green">0 lines written by the architect</span>.</p>
       <div class="term" style="max-width: 760px;">
         <table>
-          <tr><td><a href="test_reports/mu_delegation_test_report_ornith.md" style="color:var(--green); text-decoration:none;">ornith:9b</a></td><td>18m 24s &middot; 2 bugs &middot; ~50–65% token savings</td></tr>
-          <tr><td><a href="test_reports/mu_delegation_test_report_gemma4.md" style="color:var(--green); text-decoration:none;">gemma4:12b-mlx</a></td><td>≈48 min &middot; 0 bugs, clean 1st pass &middot; ~50–60%</td></tr>
-          <tr><td><a href="test_reports/mu_delegation_test_report_granite4.md" style="color:var(--green); text-decoration:none;">granite4.1:3b</a></td><td>≈20 min &middot; 3 bugs &middot; ~55–65% pure / ~35–50% realized</td></tr>
+          <tr><td><a href="test_reports/results/ornith-9b.md" style="color:var(--green); text-decoration:none;">ornith:9b</a></td><td>5m 38s &middot; 21/21 &middot; 0 repairs</td></tr>
+          <tr><td><a href="test_reports/results/gemma4-12b.md" style="color:var(--green); text-decoration:none;">gemma4:12b-mlx</a></td><td>15m 22s &middot; 21/21 &middot; 200 lines</td></tr>
+          <tr><td><a href="test_reports/results/granite4.2-3b.md" style="color:var(--green); text-decoration:none;">granite4.2:3b</a></td><td>7m 43s &middot; 21/21 &middot; 1 repair</td></tr>
+          <tr><td><a href="test_reports/results/qwen3.5-9b.md" style="color:var(--green); text-decoration:none;">qwen3.5:9b-mlx</a></td><td>50m 10s &middot; 21/21 &middot; correct</td></tr>
         </table>
       </div>
-      <p class="desc" style="margin-top: 1rem;">Bigger models write cleaner code, but slower. μ-code offloads ~50–65% of billed main-context tokens — 100% locally.</p>
+      <p class="desc" style="margin-top: 1rem;">Same frozen test suite, same task. μ-code executes every file operation locally; the architect only plans and verifies.</p>
     </section>
 
     <hr>
@@ -233,8 +234,11 @@ Workflow:
       <h2>Install</h2>
       <div class="term">
         <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
-        <pre>curl -L https://raw.githubusercontent.com/hrhrprasath/mu-code/main/mu \
-  -o /usr/local/bin/mu && chmod +x /usr/local/bin/mu</pre>
+        <pre>git clone https://github.com/hrhrprasath/mu-code.git
+cd mu && ./scripts/install.sh
+
+<span class="dim"># prebuilt binaries (macOS / Linux / Windows):</span>
+<span class="dim"># https://github.com/hrhrprasath/mu-code/releases/latest</span></pre>
       </div>
     </section>
 
@@ -291,7 +295,7 @@ Workflow:
         <div class="card"><h3>Single-File Ops</h3><p>No project-wide crawling or multi-file orchestration.</p></div>
         <div class="card"><h3>Small Context</h3><p>Designed for local models with 4k–8k context.</p></div>
         <div class="card"><h3>No LSP</h3><p>Search is rg-only. No find-references or definitions.</p></div>
-        <div class="card"><h3>macOS / Linux</h3><p>No Windows support currently.</p></div>
+        <div class="card"><h3>Cross-Platform</h3><p>Prebuilt native binaries for macOS, Linux, and Windows.</p></div>
       </div>
     </section>
 
@@ -304,7 +308,7 @@ Workflow:
     const el = document.getElementById('demo');
     const lines = [
       '<span class="green">━━━━━━━━━━━━━━━━━━━━━━━━━━━ μ-code ━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>',
-      '<span class="dim">v0.1.0-beta.1 — llama3.2:3b — http://localhost:11434/v1</span>',
+      '<span class="dim">v1.0.0 — llama3.2:3b — http://localhost:11434/v1</span>',
       '<span class="dim">/goal · /exit · or just type your request · ``` for multi-line</span>',
       '<span class="green">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>',
       '',

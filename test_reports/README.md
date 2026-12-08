@@ -1,66 +1,46 @@
-# mu-code Delegation — Test Reports
+# mu-code Delegation — Benchmark Results
 
-This folder collects the results of running the **same MiniKV implementation task** three times through the opencode-as-architect → mu-code-as-executor delegation pattern, each time swapping the **local Ollama model** that mu uses to generate code.
+Regenerated: **2026-12-08 18:00 UTC** · architect: `opencode/deepseek-v4.1-flash-free` · mu-code: `1.0.0`
 
-All three runs satisfy the acceptance criteria: **19/19 pytest tests pass**, and **0 lines of code were written by the architect** — every artifact was produced by mu.
+Each scenario runs the **same MiniKV implementation task** through the architect + worker pattern: headless opencode acts as the architect (plans, delegates, verifies — never writes code), and **mu-code** executes every file operation using a local Ollama model. A fixed pytest suite is seeded before each run, so the pass/fail count is directly comparable.
 
-| Report | Local model | Link |
-|---|---|---|
-| Experiment #1 | ornith:9b (9.0B) | [mu_delegation_test_report_ornith.md](./mu_delegation_test_report_ornith.md) |
-| Experiment #2 | gemma4:12b-mlx (12B) | [mu_delegation_test_report_gemma4.md](./mu_delegation_test_report_gemma4.md) |
-| Experiment #3 | granite4.1:3b (3.3B) | [mu_delegation_test_report_granite4.md](./mu_delegation_test_report_granite4.md) |
+See [`harness/README.md`](./harness/README.md) to reproduce.
 
----
+## Summary
 
-## High-Level Summary
+| Metric | ornith:9b (9.0B) | gemma4:12b-mlx (12B) | granite4.2:3b (3.3B) | qwen3.5:9b-mlx (9B) |
+|---|---|---|---|---|
+| **Wall-clock** | 5m 38s | 15m 22s | 7m 43s | 50m 10s |
+| **pytest** | 21 passed | 21 passed | 21 passed | 21 passed |
+| **mu invocations** | 6 | 6 | 8 | 6 |
+| **Architect tool calls** | 16 | 22 | 19 | 47 |
+| **Architect tokens (in / out)** | 22,929 / 3,441 | 29,571 / 4,890 | 21,040 / 4,249 | 37,423 / 6,641 |
+| **Architect tokens (total)** | 26,370 | 34,461 | 25,289 | 44,064 |
+| **Code written by architect** | 0 write tool(s), 0 shell write(s) | 0 write tool(s), 0 shell write(s) | 0 write tool(s), 0 shell write(s) | 0 write tool(s), 0 shell write(s) |
+| **mu-only audit** | yes | yes | yes | yes |
+| **Tests modified** | no | no | no | no |
+| **Final code size** | 168 lines / 4,881 B | 200 lines / 5,582 B | 208 lines / 6,145 B | 232 lines / 6,362 B |
 
-The architect (opencode) **plans, delegates, and verifies only**; mu executes every file write via its own isolated ~6000-token local-model session. The point of the experiment is to measure how the **choice of local code-generation model** affects the outcome — code correctness, speed, main-model token spend, and the architect's review burden.
+## Key insights
 
-| Metric | ornith:9b | gemma4:12b-mlx | granite4.1:3b |
-|---|---|---|---|
-| **Wall-clock time** | 18m 24s | ≈ 48 min | ≈ 20 min |
-| **Model size** | 9.0B (Q4_K_M) | 12B (MLX) | 3.3B (Q4) |
-| **mu invocations** | 10 | 9 (7 core + 2 recovery) | 12 (7 core + 5 fixes) |
-| **Modules correct on 1st pass** | 3/5 | 5/5 | 3/5 (store.py missing `load()`, parser.py SET bug) |
-| **Code bugs generated** | 2 (SET arg swap, `del` SyntaxError) | 0 | 3 (missing `load()`, literal `\n` edit, SET arg bug) |
-| **Test suite attempts** | 2 (API 500 XML error) | 1 (1 network retry) | 1 (after 2 rewrites) |
-| **pytest result** | 19 passed | 19 passed (1st run) | 19 passed (after fixes) |
-| **Final code size** | 424 lines / 12,334 B | 400 lines / 12,279 B | 397 lines / 12,292 B |
-| **Main tokens — pure delegation** | ~11.5K (est.) | ~13.6K (tracked) | ~11K (tracked) |
-| **Main tokens — incl. fixes/recovery** | ~11.5K | ~17.4K (recovery was architect cwd error) | ~20.3K (5 bug fixes) |
-| **Main-context savings (honest)** | ~50–65% | ~50–60% | ~55–65% pure / ~35–50% realized |
+- **Fastest:** `ornith:9b (9.0B)` at 5m 38s.
+- **Cleanest suite:** `ornith:9b (9.0B)` with 21 passed.
+- **Fewest mu invocations:** `ornith:9b (9.0B)` with 6.
+- **Architect wrote code:** no write-tool call(s) across all runs.
+- **Green runs:** 4/4 scenarios passed the seeded suite.
 
-> All runs on: Apple M4, macOS 26.5.2, 10-core CPU (4P+6E), 16 GB unified RAM, Node v26.3.0, Python 3.14.6, Ollama 0.32.5. All generation ran 100% locally; nothing was uploaded.
+## Scenario reports
 
----
+- [`ornith:9b (9.0B)`](./results/ornith-9b.md)
+- [`gemma4:12b-mlx (12B)`](./results/gemma4-12b.md)
+- [`granite4.2:3b (3.3B)`](./results/granite4.2-3b.md)
+- [`qwen3.5:9b-mlx (9B)`](./results/qwen3.5-9b.md)
 
-## Key Insights
+## Historical runs (pre-Go / Node era)
 
-### 1. Bigger models = cleaner code, but slower
-- **gemma4:12b** was the only model to produce all 5 modules correctly on the first pass (0 bug-fix rounds) and pass the suite on the first run — but it was the **slowest** (≈48 min, 40–180s per write).
-- **granite4.1:3b** was the **fastest** (most writes in 20–40s) but the **least reliable**: it dropped the entire `load()` method, misplaced files at the repo root, and corrupted an `edit_file` into a literal `\n` string.
-- Takeaway: **latency and code quality trade off directly with model size.** Small models make the architect's review job much harder.
+The reports below predate the Go rewrite and are kept for reference:
 
-### 2. The architect is the quality gate — and the biggest variable
-- Every bug in this series (SET arg swap, `del` SyntaxError, missing `load()`, literal `\n`) was **caught by the architect on read-back**, not by mu.
-- Two of the three runs had **architect-caused overhead**: cwd mistakes overwrote Experiment #1 files (gemma4 run, ~5.3K tokens of recovery) and granite wrote to the repo root. The granite run's 5 corrective steps (9.3K tokens) were split between genuine model bugs and path/indentation issues.
-- Takeaway: with a 3B model, the architect must use **absolute paths + full-file `write_file`** (never `edit_file`) and verify everything; with a 12B model, first-pass trust is much higher.
+- [Experiment #1 — ornith:9b](./mu_delegation_test_report_ornith.md)
+- [Experiment #2 — gemma4:12b-mlx](./mu_delegation_test_report_gemma4.md)
+- [Experiment #3 — granite4.1:3b](./mu_delegation_test_report_granite4.md)
 
-### 3. mu-code strengths are consistent across models
-- **Token offload works every time:** ~50–65% of main-provider (billed) context was saved by moving codegen to the free local model — regardless of model choice.
-- **Stateless, atomic, single-shot** design means each prompt is self-contained; reliability collapses only when a prompt is too large (the full-suite delegation caused an API 500 XML error with ornith).
-- **Absolute paths are the safest calling convention** — relative paths resolve against mu's process cwd, which caused all three cross-folder overwrites.
-
-### 4. Main-token tracking revealed the real cost of bug fixes
-- gemma4 run: 13.6K pure → 17.4K with recovery (recovery was architect error).
-- granite run: 11K pure → 20.3K with fixes (5 corrective steps, mostly model bugs).
-- Takeaway: **the savings headline (~55–65%) only holds for clean runs.** Every bug-fix round roughly halves the realized savings. Model reliability directly determines how much the delegation pattern actually saves.
-
-### 5. Privacy was preserved throughout
-- All three runs generated code 100% locally via Ollama. No source, files, or prompts were uploaded anywhere; the projects live only on this machine.
-
----
-
-## Recommendation
-
-Use **gemma4:12b-mlx** (or similar 10–12B) when correctness and low review burden matter and latency is acceptable; use a small 3B model only for trivial/one-file tasks. Always: pass `-g` with `-p`, use absolute paths, delegate one file per call, and keep prompts under a few hundred tokens.

@@ -1,0 +1,87 @@
+{
+  "slug": "ornith-9b",
+  "model": "ornith:9b",
+  "label": "ornith:9b (9.0B)",
+  "architect_model": "opencode/deepseek-v4.1-flash-free",
+  "started": "2026-12-08T13:52:46Z",
+  "elapsed_seconds": 338.0,
+  "opencode_exit": 0,
+  "tests_modified": "no",
+  "tokens": {
+    "input": 22929,
+    "output": 3441,
+    "reasoning": 4127,
+    "cache_read": 190080,
+    "cache_write": 0,
+    "total": 26370
+  },
+  "steps": 14,
+  "tool_calls": 16,
+  "tool_breakdown": {
+    "execute": 1,
+    "glob": 1,
+    "shell": 12,
+    "read": 1,
+    "skill": 1
+  },
+  "mu_invocations": 6,
+  "architect_write_tools": 0,
+  "shell_write_commands": 0,
+  "execute_calls": 1,
+  "execute_mutation_calls": 0,
+  "write_tool_paths": [],
+  "mu_applied_files": [
+    "minikv/__init__.py",
+    "minikv/eviction.py",
+    "minikv/parser.py",
+    "minikv/persistence.py",
+    "minikv/store.py",
+    "smoke.txt"
+  ],
+  "suspicious_shell_commands": [],
+  "destructive_shell_commands": [
+    "rm -f"
+  ],
+  "final_text": "I'll start by understanding the environment and the test suite, then verify mu-code works before delegating.\nConfig and model are present. Let me smoke-test mu with a trivial file write before delegating real work.\nmu is working. Now I'll delegate the build in atomic, self-contained micro-tasks. Starting with package init and the LRU cache.\nAll five modules are in place. Running the suite.\n## Result: all tests green \u2014 21/21 passed\n\nmu-code is working correctly with `ornith:9b`. No issues to report.\n\n### Delegation log (architect planned, mu executed \u2014 no code written by me)\n\n| # | Micro-task delegated to mu | Tool | Outcome |\n|---|---|---|---|\n| 0 | Smoke test: write `smoke.txt` | `write_file` | \u2705 worked first try |\n| 1 | `minikv/__init__.py` package docstring | `write_file` | \u2705 |\n| 2 | `minikv/eviction.py` \u2014 `LRUCache` over `OrderedDict` (`get`/`put`/`delete`/`__len__`/`keys`) | `write_file` | \u2705 |\n| 3 | `minikv/store.py` \u2014 `KVStore` with `RLock`, TTL deadlines, LRU delegation | `write_file` | \u2705 |\n| 4 | `minikv/persistence.py` \u2014 `AOF` append/save/load with `fsync` | `write_file` | \u2705 |\n| 5 | `minikv/parser.py` \u2014 `execute_command` dispatcher + default store | `write_file` | \u2705 |\n\n### Verification\n```\npython3 -m pytest -q   \u2192 21 passed in 0.52s   (run 3x, stable)\n```\n- `tests/test_minikv.py` untouched (no modifications, no deletions).\n- `tests/` suite covers: 5 LRU tests, 9 store tests (TTL, expire update, capacity eviction, 20-thread concurrency), 2 AOF tests, 5 parser tests.\n\n### Files produced\n```\nminikv/\n\u251c\u2500\u2500 __init__.py\n\u251c\u2500\u2500 eviction.py     (OrderedDict LRU, oldest-first keys)\n\u251c\u2500\u2500 store.py        (thread-safe, absolute-deadline TTL, lazy expiry)\n\u251c\u2500\u2500 persistence.py  (buffered AOF + fsync, [] on missing file)\n\u2514\u2500\u2500 parser.py       (SET/GET/DEL/EXISTS/EXPIRE, never raises)\n```\n\n### Notes on model behaviour\n`ornith:9b` handled the spec-driven prompts cleanly \u2014 each file was correct on the first delegation, with no repair cycles needed. The only adjustment I made relative to the interface contract was allowing `LRUCache.delete()` as an extra helper so `KVStore` could drop expired keys from the LRU without a full rebuild; this is additive and doesn't affect the required API. Prompt size was kept well under the 6000-token budget by specifying behaviour rather than piping test files into context.\n\nStopping here as instructed \u2014 the suite is fully green.",
+  "session_id": "ses_daa125c62ffecxLVZSzoBxtQ7e",
+  "pytest": {
+    "passed": 21,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "summary": "21 passed in 0.53s",
+    "green": true
+  },
+  "code": {
+    "files": 5,
+    "lines": 168,
+    "bytes": 4881
+  },
+  "audit": {
+    "project_files": [
+      "minikv/__init__.py",
+      "minikv/eviction.py",
+      "minikv/parser.py",
+      "minikv/persistence.py",
+      "minikv/store.py"
+    ],
+    "attributed_to_mu": [
+      "minikv/__init__.py",
+      "minikv/eviction.py",
+      "minikv/parser.py",
+      "minikv/persistence.py",
+      "minikv/store.py",
+      "smoke.txt"
+    ],
+    "unattributed_files": [],
+    "architect_write_tool_paths": [],
+    "suspicious_shell_commands": [],
+    "destructive_shell_commands": [
+      "rm -f"
+    ],
+    "execute_calls": 1,
+    "execute_mutation_calls": 0,
+    "violations": 0,
+    "mu_only": true
+  }
+}
